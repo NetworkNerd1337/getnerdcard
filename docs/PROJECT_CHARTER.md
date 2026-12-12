@@ -127,3 +127,4 @@ They may share one codebase and one deployment, but they serve different jobs an
 | 2026-12-12 | Project chartered; domain getnerdcard.com, Hostinger hosting, GitHub repo NetworkNerd1337/getnerdcard | Ryan's direction |
 | 2026-12-12 | Website and app may share one codebase but stay functionally distinct | Ryan's direction |
 | 2026-12-12 | Hosting confirmed: Hostinger Unlimited Web Hosting plan supports Node.js Web Apps deployed from GitHub; stack Next.js + TypeScript + Tailwind | Verified in hPanel |
+| 2026-12-12 | Keep AGPL-3.0 license while the repo is public; Ryan may make the repo private once the project is complete | Ryan's direction |

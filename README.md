@@ -83,6 +83,4 @@ Work happens on feature branches with pull requests into `main`. Never commit se
 
 ## License
 
-Copyright (c) 2026 Ryan Huff. **All rights reserved.** NerdCard is proprietary for now.
-
-> Note: the repository was created with an AGPL-3.0 `LICENSE` file. Licensing is pending an owner decision (see the decision log in the charter); until then, treat this project as all rights reserved.
+Copyright (c) 2026 Ryan Huff. NerdCard is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See [`LICENSE`](LICENSE).
