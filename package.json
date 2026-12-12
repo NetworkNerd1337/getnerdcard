@@ -11,7 +11,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "version:check": "node scripts/check-version.mjs",
     "supply-chain": "node scripts/check-supply-chain.mjs"
   },

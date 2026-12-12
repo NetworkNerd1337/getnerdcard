@@ -36,7 +36,7 @@ Use Node 22 or later. Install with `npm ci`, not `npm install`. If a lockfile ch
 | --- | --- |
 | `npm run dev` | development server on localhost:3000 |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | `tsc --noEmit` |
+| `npm run typecheck` | `next typegen`, then `tsc --noEmit` |
 | `npm run build` | production build with webpack |
 | `npm run version:check` | version, changelog, Markdown links |
 | `npm run supply-chain` | Action SHA pins, no install hooks, allowed dependencies |

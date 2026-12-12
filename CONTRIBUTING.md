@@ -24,7 +24,7 @@ CI runs these on Node 22 and 24 for every pull request and every push to `main`.
 | Command | What it does |
 | --- | --- |
 | `npm run lint` | ESLint with eslint-config-next |
-| `npm run typecheck` | `tsc --noEmit` |
+| `npm run typecheck` | `next typegen`, then `tsc --noEmit` |
 | `npm run build` | `next build --webpack`, the same build Hostinger runs |
 | `npm run version:check` | package.json version, CHANGELOG, and Markdown links |
 | `npm run supply-chain` | Action SHA pins, no install hooks, allowed dependencies |

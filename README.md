@@ -42,7 +42,7 @@ Requirements: Node.js 20.9 or newer (Node 20 LTS or 22 LTS recommended) and npm.
 npm ci          # install exact dependencies from package-lock.json
 npm run dev     # development server at http://localhost:3000
 npm run lint    # ESLint
-npm run typecheck  # tsc --noEmit
+npm run typecheck  # next typegen + tsc --noEmit
 npm run build   # production build (output in .next/)
 npm run start   # serve the production build (honors the PORT environment variable)
 ```
