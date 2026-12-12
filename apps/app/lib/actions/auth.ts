@@ -7,7 +7,7 @@ import type { ActionState } from "@/lib/action-state";
 import { findUserByEmail, isDup, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { MFA_COOKIE, MFA_MINUTES, VERIFY_HOURS, RESET_HOURS } from "@/lib/constants";
-import { randomToken, sha256Hex, timingSafeEqualHex, tokenHash } from "@/lib/crypto";
+import { randomNumericCode, randomToken, sha256Hex, timingSafeEqualHex, tokenHash } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
@@ -74,7 +74,7 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   const secret = await getAuthSecret();
   let codeHash: string | null = null;
   if (method === "email" || user.mfaRequired) {
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
+    const code = randomNumericCode(6);
     codeHash = tokenHash(secret, code);
     await sendMail({
       to: user.email,
@@ -182,7 +182,7 @@ export async function resendMfaAction(): Promise<ActionState> {
     .where(eq(loginChallenges.tokenHash, tokenHash(secret, raw)))
     .limit(1);
   if (!row || row.user.mfaMethod === "totp") return { error: "Start the sign-in again." };
-  const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
+  const code = randomNumericCode(6);
   await db.update(loginChallenges).set({
     codeHash: tokenHash(secret, code),
     expiresAt: sql`UTC_TIMESTAMP(3) + INTERVAL ${sql.raw(String(MFA_MINUTES))} MINUTE`,

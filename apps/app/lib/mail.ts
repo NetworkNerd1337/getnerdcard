@@ -18,7 +18,7 @@ export async function sendMail(message: Mail): Promise<void> {
       );
       return;
     }
-    log("error", "SMTP is not configured; email was not sent", { to: message.to, subject: message.subject });
+    log("error", "SMTP is not configured; email was not sent");
     throw new Error("Email is not configured");
   }
   const port = Number(process.env.SMTP_PORT || 465);

@@ -121,15 +121,18 @@ function validEmail(value) {
   return email;
 }
 
+function logBootstrap(kind, assistantMessage, adminMessage) {
+  const message = kind === "assistant" ? assistantMessage : adminMessage;
+  console.log(JSON.stringify({ level: "info", message }));
+}
+
 async function sendMail(message) {
   const from = process.env.MAIL_FROM || "NerdCard <noreply@getnerdcard.com>";
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("SMTP is not configured");
     }
-    console.log(
-      ["----- nerdcard-email -----", `to: ${message.to}`, `subject: ${message.subject}`, message.text, "----- end-nerdcard-email -----"].join("\n"),
-    );
+    console.log(JSON.stringify({ level: "info", message: "email not sent; SMTP is not configured" }));
     return;
   }
   const transport = nodemailer.createTransport({
@@ -158,7 +161,7 @@ async function bootstrapAccount(conn, secret, spec) {
   const email = validEmail(spec.email);
   const username = validUsername(spec.username);
   if (!email || !username) {
-    console.log(JSON.stringify({ level: "error", message: "bootstrap skipped: invalid email or username", kind: spec.kind }));
+    logBootstrap(spec.kind, "assistant bootstrap skipped: invalid email or username", "admin bootstrap skipped: invalid email or username");
     return;
   }
   const [byEmail] = await conn.query("SELECT id, email, username, password_hash FROM users WHERE email = ?", [email]);
@@ -166,11 +169,15 @@ async function bootstrapAccount(conn, secret, spec) {
   const emailRow = byEmail[0];
   const nameRow = byName[0];
   if (emailRow && nameRow && emailRow.id !== nameRow.id) {
-    console.log(JSON.stringify({ level: "error", message: "bootstrap skipped: email and username belong to different accounts", kind: spec.kind }));
+    logBootstrap(
+      spec.kind,
+      "assistant bootstrap skipped: email and username belong to different accounts",
+      "admin bootstrap skipped: email and username belong to different accounts",
+    );
     return;
   }
   if (nameRow && nameRow.email !== email) {
-    console.log(JSON.stringify({ level: "error", message: "bootstrap skipped: username is already in use", kind: spec.kind, username }));
+    logBootstrap(spec.kind, "assistant bootstrap skipped: username is already in use", "admin bootstrap skipped: username is already in use");
     return;
   }
   const existing = emailRow || nameRow;
@@ -198,7 +205,7 @@ async function bootstrapAccount(conn, secret, spec) {
   );
   await sendInvite(conn, secret, id, email, username, spec.kind);
   await metaSet(conn, sentKey, id);
-  console.log(JSON.stringify({ level: "info", message: "bootstrap account created", kind: spec.kind, username }));
+  logBootstrap(spec.kind, "assistant bootstrap email sent", "admin bootstrap email sent");
 }
 
 async function sendInvite(conn, secret, userId, email, username, kind) {
@@ -264,6 +271,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(JSON.stringify({ level: "error", message: "startup prepare failed", error: String(error?.message || error) }));
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "unknown";
+  console.error(JSON.stringify({ level: "error", message: "startup prepare failed", code }));
   process.exit(1);
 });

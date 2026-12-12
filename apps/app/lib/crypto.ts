@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 export function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -10,6 +10,19 @@ export function tokenHash(secret: string, token: string): string {
 
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString("base64url");
+}
+
+/** Uniform numeric code. `randomInt` avoids modulo bias. */
+export function randomNumericCode(digits: number): string {
+  const max = 10 ** digits;
+  return randomInt(0, max).toString().padStart(digits, "0");
+}
+
+/** Uniform characters from `alphabet`. The alphabet length need not be a power of two. */
+export function randomFromAlphabet(alphabet: string, length: number): string {
+  let out = "";
+  for (let i = 0; i < length; i++) out += alphabet[randomInt(0, alphabet.length)];
+  return out;
 }
 
 export function timingSafeEqualHex(a: string, b: string): boolean {

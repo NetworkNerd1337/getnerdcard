@@ -47,7 +47,7 @@ Set these on the **app** Web App (`apps/app`). The marketing site only needs `NE
 | `AUTH_SECRET`, `DATA_ENCRYPTION_KEY` | At least 32 characters each. |
 | `NERDCARD_DATA_DIR` | Optional directory **outside** the app folder for generated secrets. |
 
-When SMTP is not configured and `NODE_ENV` is not `production`, messages are printed to the console, including links and codes. Production without SMTP fails the send and does not print the message body.
+When SMTP is not configured, startup logs only that the bootstrap email was not sent. It does not print the recipient, the link, or the token. The running app, and only when `NODE_ENV` is not `production`, prints the message text so a local developer can follow a confirmation link. Production never prints message bodies, codes, or links. A missing SMTP setup in production fails the send.
 
 ### Secrets trade-off
 

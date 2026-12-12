@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { decryptString, encryptString, timingSafeEqualHex, tokenHash } from "../lib/crypto";
+import { decryptString, encryptString, randomFromAlphabet, randomNumericCode, timingSafeEqualHex, tokenHash } from "../lib/crypto";
 import { normalizeEmail } from "../lib/email-address";
 import { assessPassword } from "../lib/password-policy";
 import { safeNext } from "../lib/time";
@@ -40,6 +40,15 @@ describe("password policy", () => {
     const strong = assessPassword("river-lantern-quartz-77");
     assert.equal(strong.ok, true);
     assert.ok(strong.score >= 3);
+  });
+});
+
+describe("random codes", () => {
+  it("draws uniform numeric and alphabet codes without modulo", () => {
+    for (let i = 0; i < 20; i++) {
+      assert.match(randomNumericCode(6), /^\d{6}$/);
+      assert.match(randomFromAlphabet("0123456789abcdef", 16), /^[0-9a-f]{16}$/);
+    }
   });
 });
 
