@@ -8,6 +8,9 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 - **Added:** Repository workflow: CI (lint, typecheck, build on Node 22 and 24), release workflow, issue and pull request templates, CODEOWNERS, Dependabot, supply-chain checks, and contributing and security docs.
 - **Added:** `typecheck`, `version:check`, and `supply-chain` npm scripts.
+- **Added:** npm workspaces monorepo with `apps/web` (getnerdcard.com) and `apps/app` (app.getnerdcard.com), Drizzle and mysql2, account security (Argon2id, email verification, sessions, email or authenticator MFA), public cards, and an admin portal.
+- **Added:** Startup migrations, an admin bootstrap account, and an assistant bootstrap account (`ASSISTANT_EMAIL`, default username `grokbot`, email MFA required).
+- **Changed:** Tailwind CSS and `@tailwindcss/postcss` 4.3.5. ESLint 10. TypeScript pinned at 6.0.3 because `eslint-config-next` does not accept TypeScript 7. Build tools are dependencies so a production `npm install` can still build.
 
 ## 0.1.0 - 2026-12-12
 

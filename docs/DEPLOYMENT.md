@@ -1,0 +1,78 @@
+# Deployment
+
+NerdCard is an npm workspaces monorepo. Hostinger runs each site as its own Node.js Web App, with the root directory set to that app. Do not point either Web App at the repository root after this layout ships: the root `package.json` does not start a Next.js server.
+
+`main` deploys on every push. Merge only after both Web Apps use the settings below.
+
+## Hostinger settings
+
+Both apps use Node.js 22, npm, output directory `.next`, and the build script `build` (`next build --webpack`). Hostinger runs `npm install`, then `npm run build`, then `npm start`. It cannot take a custom build command, so the webpack flag lives in each app's `build` script.
+
+| | getnerdcard.com | app.getnerdcard.com |
+|---|---|---|
+| Root directory | `apps/web` | `apps/app` |
+| Framework | Next.js | Next.js |
+| Node.js | 22 | 22 |
+| Package manager | npm | npm |
+| Build command | `build` | `build` |
+| Output directory | `.next` | `.next` |
+| Start | `npm start` (`next start`) | `npm start` (`node scripts/prepare.mjs && next start`) |
+| Entry file | ignored for Next.js | ignored for Next.js |
+
+`npm install` inside `apps/web` or `apps/app` works with only that folder present. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
+
+Local CI uses the workspace from the repository root (`npm ci`). That is a different command from Hostinger's per-app install. Both are supported.
+
+## Migrations
+
+`apps/app` applies `migrations/*.sql` at the start of `npm start` and `npm run dev`, before Next.js listens. Applied files are recorded in `schema_migrations`. Running the script again is safe. There is no shell on the host, so there is no manual migrate step.
+
+The same process creates the admin and assistant bootstrap accounts when their env vars are set.
+
+## Environment variables
+
+Set these on the **app** Web App (`apps/app`). The marketing site only needs `NEXT_PUBLIC_APP_URL` (default `https://app.getnerdcard.com`).
+
+| Variable | Purpose |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | MySQL or MariaDB. `DB_PORT` defaults to 3306. |
+| `DATABASE_URL` | Optional `mysql://` URL. When set, it is used instead of the `DB_*` variables. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Hostinger SMTP. Typical values: `smtp.hostinger.com`, `465`, `true`. |
+| `MAIL_FROM` | Default `NerdCard <noreply@getnerdcard.com>`. |
+| `APP_URL` | Public app origin, `https://app.getnerdcard.com`. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL` | First admin (`networknerd1337`, `ryan@networknerd1337.com`). |
+| `ASSISTANT_USERNAME` | Defaults to `grokbot` when unset. |
+| `ASSISTANT_EMAIL` | No default. The account is skipped when this is empty. Set `networknerd1337@mail.grokbot.com`. |
+| `ASSISTANT_ROLE` | `user` (default) or `admin`. |
+| `AUTH_SECRET`, `DATA_ENCRYPTION_KEY` | At least 32 characters each. |
+| `NERDCARD_DATA_DIR` | Optional directory **outside** the app folder for generated secrets. |
+
+When SMTP is not configured and `NODE_ENV` is not `production`, messages are printed to the console, including links and codes. Production without SMTP fails the send and does not print the message body.
+
+### Secrets trade-off
+
+Set `AUTH_SECRET` and `DATA_ENCRYPTION_KEY` in hPanel. They pepper session tokens and encrypt TOTP secrets. If they are missing, startup generates them and stores them in `NERDCARD_DATA_DIR` when that path is set, otherwise in the `app_secrets` table.
+
+A database copy then includes the keys, so a dump can decrypt TOTP secrets and forge session hashes. A file outside the deploy directory survives a redeploy without sitting in the database, but only if that path is actually persistent on the host. The database fallback is what lets the app boot with no extra disk. Prefer the env vars.
+
+### Bootstrap accounts
+
+On startup, if the admin user does not exist and both `ADMIN_EMAIL` and `ADMIN_USERNAME` are set, the app creates that admin with a verified email and **no password**, then emails one 72-hour set-password link. Later restarts do not send it again. Forgot password sends a new link.
+
+If `ASSISTANT_EMAIL` is set, the same thing happens for the assistant. The username defaults to `grokbot`. The role is a normal user unless `ASSISTANT_ROLE=admin`. Email MFA is turned on and required, so after the password step a sign-in code is emailed to that inbox. There is no TOTP secret and the account cannot turn MFA off. The creation is written to the audit log as `bootstrap_account`. An admin can see the bootstrap label in the user list and can disable the account. Plus-addressing (`name+tag@host`) is accepted for every email field; the assistant mailbox itself has no plus tag.
+
+No default passwords are created.
+
+## Local database
+
+```bash
+docker compose up -d
+```
+
+Or use any MySQL or MariaDB and point `DB_*` at it. Copy `.env.example` to `apps/app/.env.local`.
+
+```bash
+npm ci
+npm run dev:app   # http://127.0.0.1:3001
+npm run dev:web   # http://127.0.0.1:3000
+```

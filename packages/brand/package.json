@@ -1,0 +1,6 @@
+{
+  "name": "@nerdcard/brand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared NerdCard design tokens. Apps ship their own copy so a Hostinger subdirectory install does not need this package."
+}

@@ -3,7 +3,7 @@
 **Project:** NerdCard, a digital business card web app, plus the getnerdcard.com marketing website
 **Owner / Sponsor:** Ryan Huff (NetworkNerd)
 **Charter version:** 1.0, drafted December 12, 2026
-**Status:** Phase 0, Foundations
+**Status:** Foundation implemented in review (not launched). Production still deploys from `main` only after the Hostinger root directories move to `apps/web` and `apps/app`.
 
 ---
 
@@ -28,7 +28,7 @@ They may share one codebase and one deployment, but they serve different jobs an
 | Audience | Prospects, the public, search engines | Signed-in card owners, admins, and card viewers |
 | Job | Explain, build trust, convert, support | Create, share, and manage cards; view analytics |
 | Examples | Home, Features, Pricing, About, FAQ/Support, Contact, Legal | Dashboard, Card editor, Public card pages, Contacts, Analytics, Admin portal |
-| Suggested routes | `getnerdcard.com/*` | `getnerdcard.com/app/*`, public cards at `getnerdcard.com/c/<handle>` (or an `app.` subdomain later) |
+| Routes | `getnerdcard.com/*` (`apps/web`) | `app.getnerdcard.com/*` (`apps/app`). Public cards at `app.getnerdcard.com/<username>` |
 
 ### 3.2 In scope for v1 (MVP)
 
@@ -76,14 +76,14 @@ They may share one codebase and one deployment, but they serve different jobs an
 | DNS plan | Point getnerdcard.com at Hostinger (nameservers or A/CNAME records), preserving any email records |
 | Secrets | GitHub token, GoDaddy login, and Hostinger access kept in secure storage, never in the repo or chat |
 
-## 6. Proposed technical direction (to confirm in Phase 1)
+## 6. Technical direction
 
-- **Framework:** Next.js (React + TypeScript), one app serving both the website and the web app, since Hostinger supports Node.js apps. Fallback if the plan only supports static/PHP hosting: Laravel (PHP) or a static site plus a lightweight PHP API.
-- **Database:** MySQL/MariaDB on Hostinger, accessed through an ORM (e.g., Prisma).
-- **Auth:** Auth.js (NextAuth) or similar, with secure password hashing and session handling.
-- **Styling:** Tailwind CSS with a NerdCard design system.
-- **Deploys:** GitHub to Hostinger auto-deploy from the `main` branch; work happens on feature branches with pull requests.
-- **Assets:** Uploaded photos/logos stored on the host to start, object storage later if needed.
+- **Framework:** Next.js (React + TypeScript) as two apps in one repo: `apps/web` and `apps/app`. Builds are `next build --webpack`.
+- **Database:** MySQL/MariaDB on Hostinger through Drizzle ORM and mysql2. SQL migrations run when the app process starts.
+- **Auth:** Custom server sessions. Argon2id passwords, email verification, and one MFA method (email code or authenticator app).
+- **Styling:** Tailwind CSS with the NerdCard navy, cyan, and orange tokens.
+- **Deploys:** GitHub to Hostinger auto-deploy from `main`. Each Web App uses its own root directory.
+- **Assets:** Profile photos are stored in the database so a redeploy does not wipe them.
 
 ## 7. Phased roadmap
 
@@ -129,3 +129,8 @@ They may share one codebase and one deployment, but they serve different jobs an
 | 2026-12-12 | Hosting confirmed: Hostinger Unlimited Web Hosting plan supports Node.js Web Apps deployed from GitHub; stack Next.js + TypeScript + Tailwind | Verified in hPanel |
 | 2026-12-12 | Keep AGPL-3.0 license while the repo is public; Ryan may make the repo private once the project is complete | Ryan's direction |
 | 2026-12-12 | Repo workflow mirrors NetworkNerd1337/nerdgram1337: CI (lint, typecheck, build on Node 22 and 24) with required check `verify`, release workflow from tags, issue/PR/discussion templates, CODEOWNERS, Dependabot, supply-chain checks, CONTRIBUTING/SECURITY/CHANGELOG/AGENTS, and a ruleset on main (PR + code-owner review + squash, required `verify`, no force push or deletion; owner and admins bypass). Docker, npm, and Ko-fi pieces skipped as not applicable | Ryan's direction: set up like nerdgram1337 |
+| 2026-12-12 | Split the repo into `apps/web` and `apps/app`. Hostinger root directories become those folders. Public cards live at `app.getnerdcard.com/<username>` | Two Web Apps already deploy this repo; each must build from its own folder |
+| 2026-12-12 | Drizzle ORM plus mysql2, not Prisma. Custom sessions instead of Auth.js | mysql2 is pure JavaScript. Drizzle applies SQL files with no query-engine binary. The MFA step-up flow is easier to see in our own session code |
+| 2026-12-12 | Profile images and generated secrets: images in MySQL. `AUTH_SECRET` and `DATA_ENCRYPTION_KEY` prefer env, then `NERDCARD_DATA_DIR`, then the `app_secrets` table | The deploy folder can be replaced. A DB fallback boots without a persistent disk, and a dump must be treated as secret if the keys are stored there |
+| 2026-12-12 | Tailwind 4.3.5 and ESLint 10. TypeScript stays on 6.0.3. Build tools are `dependencies` | TypeScript 7 does not satisfy `eslint-config-next`'s peer range (`typescript` `<6.1.0`). `NODE_ENV=production` during `npm install` must still be able to compile Tailwind and typecheck the Next build |
+| 2026-12-12 | Assistant bootstrap account next to the admin. `ASSISTANT_EMAIL` (example `networknerd1337@mail.grokbot.com`), username default `grokbot`, role user unless `ASSISTANT_ROLE=admin`, email MFA required | Gives the test assistant a real account with no shared password. Plus-addressing stays valid for every email field |

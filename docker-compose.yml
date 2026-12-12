@@ -1,0 +1,11 @@
+# Local MariaDB only. The password below is for a laptop database, not production.
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: nerdcard
+      MARIADB_USER: nerdcard
+      MARIADB_PASSWORD: nerdcard
+      MARIADB_ROOT_PASSWORD: nerdcard
+    ports:
+      - "3306:3306"

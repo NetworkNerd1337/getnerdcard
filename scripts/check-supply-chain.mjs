@@ -37,7 +37,9 @@ function checkManifest(dir) {
         errors.push(`${name} (${field}) is not on scripts/allowed-dependencies.json`);
         continue;
       }
-      const installed = join(dir, "node_modules", name, "package.json");
+      const local = join(dir, "node_modules", name, "package.json");
+      const hoisted = join(root, "node_modules", name, "package.json");
+      const installed = existsSync(local) ? local : hoisted;
       if (existsSync(installed)) {
         const lic = JSON.parse(readFileSync(installed, "utf8")).license;
         const text = typeof lic === "string" ? lic : lic?.type;

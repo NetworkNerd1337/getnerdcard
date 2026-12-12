@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "./fonts.css";
+@import "./tokens.css";
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: Outfit, "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-nc-bg: var(--bg);
+  --color-nc-bg-2: var(--bg-2);
+  --color-nc-card: var(--card);
+  --color-nc-ink: var(--text);
+  --color-nc-muted: var(--muted);
+  --color-nc-cyan: var(--cyan);
+  --color-nc-line: var(--line);
+}
+
+body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100%; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse at center, black 25%, transparent 75%);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.15rem;
+  font-weight: 600;
+}
+.btn-primary { background: linear-gradient(180deg, #67e8f9, #06b6d4); color: #042033; }

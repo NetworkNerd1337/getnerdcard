@@ -19,6 +19,9 @@ dist/
 
 # testing
 coverage/
+playwright-report/
+test-results/
+blob-report/
 
 # env files (never commit secrets)
 .env

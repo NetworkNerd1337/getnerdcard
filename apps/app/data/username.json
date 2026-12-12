@@ -1,0 +1,25 @@
+{
+  "pattern": "^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$",
+  "rejectIncludes": ["--"],
+  "reserved": [
+    "login", "logout", "signin", "sign-in", "signup", "sign-up", "register", "registration",
+    "admin", "administrator", "api", "dashboard", "settings", "profile", "app", "www",
+    "support", "help", "about", "static", "next", "public", "assets", "favicon", "robots",
+    "sitemap", "manifest", "auth", "account", "accounts", "user", "users", "me", "session",
+    "sessions", "forgot-password", "reset-password", "verify-email", "verify", "mfa",
+    "security", "privacy", "terms", "legal", "contact", "pricing", "features", "blog",
+    "docs", "status", "health", "card", "cards", "share", "qr", "vcard", "download",
+    "upload", "analytics", "contacts", "leads", "notifications", "appearance", "billing",
+    "root", "null", "undefined", "nerdcard", "networknerd", "moderator",
+    "mail", "email", "smtp", "cdn", "img", "images", "media", "avatar", "file", "files",
+    "new", "edit", "create", "delete", "update", "search", "graphql", "webhook", "webhooks",
+    "oauth", "sso", "callback", "well-known", "index", "home", "landing", "portal",
+    "console", "system", "internal", "dev", "test", "staging", "owner", "staff", "team",
+    "teams", "org", "organization", "enterprise", "nfc", "wallet", "pass", "apple",
+    "google", "microsoft", "go", "icon", "icons", "brand", "fonts", "offline", "export",
+    "import", "invite", "invites", "onboarding", "welcome", "start", "cookies", "theme",
+    "privacy-policy", "terms-of-service", "tos", "demo", "example", "guest", "anonymous",
+    "true", "false", "administrator", "superuser", "root", "postmaster", "hostmaster",
+    "webmaster", "ssl", "ns1", "ns2", "ftp", "localhost", "admin1", "support-team"
+  ]
+}

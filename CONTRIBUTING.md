@@ -14,8 +14,11 @@ Use Node 22 (what Hostinger runs) or newer, and npm.
 
 ```bash
 npm ci
-npm run dev
+npm run dev:web
+npm run dev:app
 ```
+
+The app needs MySQL or MariaDB. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Checks
 
