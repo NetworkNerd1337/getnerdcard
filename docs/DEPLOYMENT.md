@@ -16,7 +16,7 @@ Both apps use Node.js 22, npm, output directory `.next`, and the build script `b
 | Package manager | npm | npm |
 | Build command | `build` | `build` |
 | Output directory | `.next` | `.next` |
-| Start | `npm start` (`next start`) | `npm start` (`node scripts/prepare.mjs && next start`) |
+| Start | `next start` (Hostinger's Next.js preset) | `next start` (Hostinger's Next.js preset) |
 | Entry file | ignored for Next.js | ignored for Next.js |
 
 `npm install` inside `apps/web` or `apps/app` works with only that folder present. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
@@ -25,9 +25,11 @@ Local CI uses the workspace from the repository root (`npm ci`). That is a diffe
 
 ## Migrations
 
-`apps/app` applies `migrations/*.sql` at the start of `npm start` and `npm run dev`, before Next.js listens. Applied files are recorded in `schema_migrations`. Running the script again is safe. There is no shell on the host, so there is no manual migrate step.
+Hostinger's Next.js preset starts the server with `next start` and does not run the `package.json` `start` script. `apps/app/instrumentation.ts` `register()` therefore runs migrations and bootstrap inside the Node.js server process, once per process, before the server accepts requests. A MySQL `GET_LOCK('nerdcard_startup')` advisory lock keeps concurrent workers from applying the same migration together. Applied files are recorded in `schema_migrations`. Running startup again is safe.
 
-The same process creates the admin and assistant bootstrap accounts when their env vars are set.
+`scripts/prepare.mjs` still runs that same startup for `npm run dev` and `npm start` on a machine where you control the command. Production does not depend on it.
+
+The startup path creates the admin and assistant bootstrap accounts when their env vars are set. A successful boot logs `startup complete`. It does not log recipients, tokens, or links.
 
 ## Environment variables
 
