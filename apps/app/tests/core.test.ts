@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { decryptString, encryptString, randomFromAlphabet, randomNumericCode, timingSafeEqualHex, tokenHash } from "../lib/crypto";
+import { logDbError } from "../lib/db-error";
 import { normalizeEmail } from "../lib/email-address";
 import { assessPassword } from "../lib/password-policy";
 import { safeNext } from "../lib/time";
@@ -40,6 +41,27 @@ describe("password policy", () => {
     const strong = assessPassword("river-lantern-quartz-77");
     assert.equal(strong.ok, true);
     assert.ok(strong.score >= 3);
+  });
+});
+
+describe("database error logs", () => {
+  it("records the driver code and not the driver message", () => {
+    const lines: string[] = [];
+    const original = console.error;
+    console.error = (line?: unknown) => {
+      lines.push(String(line));
+    };
+    try {
+      const error = new Error("connect ECONNREFUSED secret-host password=hunter2");
+      (error as Error & { code: string }).code = "ECONNREFUSED";
+      logDbError("public-card", error);
+    } finally {
+      console.error = original;
+    }
+    assert.equal(lines.length, 1);
+    assert.match(lines[0] ?? "", /database query failed/);
+    assert.match(lines[0] ?? "", /ECONNREFUSED/);
+    assert.doesNotMatch(lines[0] ?? "", /hunter2|secret-host/);
   });
 });
 
