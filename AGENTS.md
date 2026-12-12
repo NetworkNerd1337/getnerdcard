@@ -19,10 +19,12 @@ Every change MUST keep these:
 ## Repo map
 
 ```
-app/                    Next.js App Router (layout, home page, globals.css)
-public/                 static assets
+apps/web/               marketing site (getnerdcard.com)
+apps/app/               product app (app.getnerdcard.com)
+packages/brand/         canonical tokens; each app keeps a copy
 docs/PROJECT_CHARTER.md charter and decision log
-scripts/                version check, supply chain, changelog notes
+docs/DEPLOYMENT.md      Hostinger settings, env, migrations
+scripts/                version check, supply chain, brand token check
 CHANGELOG.md            release notes. Pending work goes under ## Unreleased
 .github/workflows/      ci.yml on PRs and main. release.yml on tags only
 .github/                CODEOWNERS, dependabot.yml, issue and PR templates

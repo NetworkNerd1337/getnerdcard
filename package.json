@@ -4,30 +4,21 @@
   "private": true,
   "description": "NerdCard: digital business cards. Website and web app for getnerdcard.com.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build --webpack",
-    "start": "next start",
-    "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
-    "version:check": "node scripts/check-version.mjs",
+    "dev": "npm run dev -w @nerdcard/web",
+    "dev:web": "npm run dev -w @nerdcard/web",
+    "dev:app": "npm run dev -w @nerdcard/app",
+    "build": "npm run build -w @nerdcard/web && npm run build -w @nerdcard/app",
+    "lint": "npm run lint -w @nerdcard/web && npm run lint -w @nerdcard/app",
+    "typecheck": "npm run typecheck -w @nerdcard/web && npm run typecheck -w @nerdcard/app",
+    "test": "npm run test -w @nerdcard/app",
+    "version:check": "node scripts/check-version.mjs && node scripts/check-brand.mjs",
     "supply-chain": "node scripts/check-supply-chain.mjs"
-  },
-  "dependencies": {
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
   }
 }

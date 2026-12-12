@@ -1,0 +1,249 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { ActionState } from "@/lib/action-state";
+import { usernameAvailable } from "@/lib/accounts";
+import { audit } from "@/lib/audit";
+import { ACCENTS, RESET_HOURS, VERIFY_HOURS } from "@/lib/constants";
+import { getDb } from "@/lib/db";
+import { normalizeEmail } from "@/lib/email-address";
+import { assertSameOrigin, requestMeta } from "@/lib/http";
+import { imageKind } from "@/lib/images";
+import { sendMail } from "@/lib/mail";
+import { notify } from "@/lib/notify";
+import { assessPassword } from "@/lib/password-policy";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { profileImages, users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
+import { getSession, revokeAllSessions } from "@/lib/session";
+import { SOCIALS, validHttpUrl } from "@/lib/socials";
+import { issueToken } from "@/lib/tokens";
+import { usernameMessage } from "@/lib/username";
+
+async function authed() {
+  const blocked = await assertSameOrigin();
+  if (blocked) return { error: blocked as string, session: null };
+  const session = await getSession();
+  if (!session) redirect("/login?next=/dashboard/profile");
+  return { error: null, session };
+}
+
+const phoneSchema = z.object({
+  label: z.string().trim().max(40).optional().default(""),
+  number: z.string().trim().max(40),
+});
+const siteSchema = z.object({
+  label: z.string().trim().max(40).optional().default(""),
+  url: z.string().trim().max(300),
+});
+
+function readJson<T>(raw: FormDataEntryValue | null, schema: z.ZodType<T[]>): T[] | null {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateProfileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const user = gate.session.user;
+  const username = await usernameAvailable(String(formData.get("username") || ""), user.id);
+  if (!username.ok) return { error: usernameMessage(username.reason) };
+  const phones = readJson(formData.get("phones_json"), z.array(phoneSchema).max(6));
+  const websites = readJson(formData.get("websites_json"), z.array(siteSchema).max(6));
+  if (!phones || !websites) return { error: "Check the phone numbers and websites." };
+  const cleanPhones: PhoneValue[] = [];
+  const phoneRows = phones.length
+    ? phones
+    : [1, 2, 3].map((i) => ({ label: String(formData.get(`phone_label_${i}`) || ""), number: String(formData.get(`phone_${i}`) || "") }));
+  for (const phone of phoneRows) {
+    if (!phone.number.trim()) continue;
+    if (!/^[0-9+().\-\s]{7,40}$/.test(phone.number.trim())) return { error: "Enter a valid phone number." };
+    cleanPhones.push({ label: phone.label.trim() || "Mobile", number: phone.number.trim() });
+  }
+  const cleanSites: WebsiteValue[] = [];
+  const siteRows = websites.length
+    ? websites
+    : [1, 2, 3].map((i) => ({ label: String(formData.get(`site_label_${i}`) || ""), url: String(formData.get(`site_${i}`) || "") }));
+  for (const site of siteRows) {
+    if (!site.url.trim()) continue;
+    if (!validHttpUrl(site.url.trim())) return { error: "Websites need an http or https link." };
+    cleanSites.push({ label: site.label.trim() || "Website", url: site.url.trim() });
+  }
+  const socials: Record<string, string> = {};
+  for (const social of SOCIALS) {
+    const value = String(formData.get(`social_${social.id}`) || "").trim();
+    if (!value) continue;
+    if (!validHttpUrl(value, social.hosts)) return { error: `${social.label} needs a valid link.` };
+    socials[social.id] = value;
+  }
+  const address: AddressValue = {
+    street: String(formData.get("street") || "").trim().slice(0, 120),
+    city: String(formData.get("city") || "").trim().slice(0, 80),
+    region: String(formData.get("region") || "").trim().slice(0, 80),
+    postalCode: String(formData.get("postal") || "").trim().slice(0, 20),
+    country: String(formData.get("country") || "").trim().slice(0, 80),
+  };
+  const accent = String(formData.get("accent") || "cyan");
+  const meta = await requestMeta();
+  await getDb().update(users).set({
+    username: username.value,
+    firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
+    lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
+    displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
+    pronouns: String(formData.get("pronouns") || "").trim().slice(0, 40),
+    jobTitle: String(formData.get("job_title") || "").trim().slice(0, 120),
+    company: String(formData.get("company") || "").trim().slice(0, 120),
+    bio: String(formData.get("bio") || "").trim().slice(0, 600),
+    location: String(formData.get("location") || "").trim().slice(0, 255),
+    addressJson: address,
+    phonesJson: cleanPhones,
+    websitesJson: cleanSites,
+    socialsJson: socials,
+    cardThemeJson: { accent: accent in ACCENTS ? accent : "cyan" },
+    publicProfile: formData.get("public_profile") === "on",
+    visibilityJson: {
+      email: formData.get("vis_email") === "on",
+      phone: formData.get("vis_phone") === "on",
+      website: formData.get("vis_website") === "on",
+      location: formData.get("vis_location") === "on",
+      address: formData.get("vis_address") === "on",
+      company: formData.get("vis_company") === "on",
+      title: formData.get("vis_title") === "on",
+      bio: formData.get("vis_bio") === "on",
+      socials: formData.get("vis_socials") === "on",
+      pronouns: formData.get("vis_pronouns") === "on",
+    },
+    preferencesJson: { productEmail: formData.get("product_email") === "on" },
+    updatedAt: sql`UTC_TIMESTAMP(3)`,
+  }).where(eq(users.id, user.id));
+  await audit({ action: "profile_update", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
+  redirect("/dashboard/profile?notice=Profile+saved");
+}
+
+export async function uploadAvatarAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const file = formData.get("avatar");
+  if (!(file instanceof File)) return { error: "Choose an image." };
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const mime = imageKind(bytes);
+  if (!mime) return { error: "Use a JPEG, PNG, or WebP under 2 MB." };
+  const db = getDb();
+  const now = sql`UTC_TIMESTAMP(3)`;
+  await db.insert(profileImages).values({
+    userId: gate.session.user.id,
+    mime,
+    bytes,
+    updatedAt: now,
+  }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
+  await db.update(users).set({ avatarUpdatedAt: now, updatedAt: now }).where(eq(users.id, gate.session.user.id));
+  redirect("/dashboard/profile?notice=Photo+saved");
+}
+
+export async function removeAvatarAction(): Promise<void> {
+  const gate = await authed();
+  if (!gate.session) return;
+  await getDb().delete(profileImages).where(eq(profileImages.userId, gate.session.user.id));
+  await getDb().update(users).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, gate.session.user.id));
+  redirect("/dashboard/profile?notice=Photo+removed");
+}
+
+export async function changePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const current = String(formData.get("current") || "");
+  const password = String(formData.get("password") || "");
+  const confirm = String(formData.get("confirm") || "");
+  const user = gate.session.user;
+  if (!(await verifyPassword(current, user.passwordHash))) return { error: "Current password is incorrect." };
+  const assessment = assessPassword(password, { username: user.username, email: user.email });
+  if (!assessment.ok) return { error: assessment.reasons[0] };
+  if (password !== confirm) return { error: "Those passwords don't match." };
+  await getDb().update(users).set({ passwordHash: await hashPassword(password), updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
+  await revokeAllSessions(user.id, gate.session.session.id);
+  await notify(user, "Your NerdCard password changed", ["Your password was just changed. If this was not you, reset it immediately."]);
+  const meta = await requestMeta();
+  await audit({ action: "password_change", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
+  return { ok: "Password updated. Other sessions were signed out." };
+}
+
+export async function changeEmailAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const user = gate.session.user;
+  const email = normalizeEmail(String(formData.get("email") || ""));
+  if (!email) return { error: "Enter a valid email address." };
+  if (email === user.email) return { error: "That is already your email." };
+  if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
+  const taken = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  if (taken.length) return { ok: "Check the new inbox for a confirmation link." };
+  await getDb().update(users).set({ pendingEmail: email, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
+  const raw = await issueToken({ userId: user.id, purpose: "email_change", hours: VERIFY_HOURS, payload: email });
+  const link = `${(process.env.APP_URL || "http://127.0.0.1:3001").replace(/\/$/, "")}/dashboard/profile?emailToken=${encodeURIComponent(raw)}`;
+  await sendMail({
+    to: email,
+    subject: "Confirm your new NerdCard email",
+    text: `Sign in and open this link to confirm ${email} for ${user.username}:\n\n${link}\n\nThis link expires in 24 hours.`,
+  });
+  const meta = await requestMeta();
+  await audit({ action: "email_change_request", userId: user.id, ip: meta.ip, userAgent: meta.userAgent });
+  return { ok: "Check the new inbox for a confirmation link." };
+}
+
+export async function confirmEmailChangeAction(formData: FormData): Promise<void> {
+  const gate = await authed();
+  if (gate.error || !gate.session) redirect("/login?next=/dashboard/profile");
+  const { consumeToken } = await import("@/lib/tokens");
+  const consumed = await consumeToken(String(formData.get("token") || ""), "email_change");
+  if (!consumed || consumed.userId !== gate.session.user.id || !consumed.payload) {
+    redirect("/dashboard/profile?notice=Link+invalid+or+expired");
+  }
+  const email = normalizeEmail(consumed.payload || "");
+  if (!email) redirect("/dashboard/profile?notice=Link+invalid+or+expired");
+  const previous = gate.session.user.email;
+  await getDb().update(users).set({
+    email,
+    pendingEmail: null,
+    emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
+    updatedAt: sql`UTC_TIMESTAMP(3)`,
+  }).where(eq(users.id, gate.session.user.id));
+  await notify({ email: previous }, "Your NerdCard email changed", [`Your sign-in email is now ${email}.`]);
+  await audit({ action: "email_change_complete", userId: gate.session.user.id });
+  redirect("/dashboard/profile?notice=Email+updated");
+}
+
+export async function deleteAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const user = gate.session.user;
+  if (String(formData.get("confirm") || "") !== user.username) return { error: "Type your username to confirm." };
+  if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
+  if (user.role === "admin") {
+    const { countActiveAdmins } = await import("@/lib/accounts");
+    if ((await countActiveAdmins(user.id)) < 1) return { error: "Add another admin before deleting this account." };
+  }
+  const meta = await requestMeta();
+  await audit({ action: "account_deleted", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
+  await getDb().delete(users).where(eq(users.id, user.id));
+  const { clearSessionCookie } = await import("@/lib/session");
+  await clearSessionCookie();
+  redirect("/?notice=Account+deleted");
+}
+
+export async function requestResetFromSecurity(): Promise<void> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const raw = await issueToken({ userId: session.user.id, purpose: "password_reset", hours: RESET_HOURS });
+  const { resetLink } = await import("@/lib/tokens");
+  await sendMail({
+    to: session.user.email,
+    subject: "Reset your NerdCard password",
+    text: `Reset your password:\n\n${resetLink(raw)}`,
+  });
+}

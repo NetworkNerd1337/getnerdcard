@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "./fonts.css";
+@import "./tokens.css";
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: Outfit, "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-nc-bg: var(--bg);
+  --color-nc-bg-2: var(--bg-2);
+  --color-nc-bg-3: var(--bg-3);
+  --color-nc-card: var(--card);
+  --color-nc-ink: var(--text);
+  --color-nc-muted: var(--muted);
+  --color-nc-cyan: var(--cyan);
+  --color-nc-blue: var(--blue);
+  --color-nc-orange: var(--orange);
+  --color-nc-danger: var(--danger);
+  --color-nc-ok: var(--ok);
+  --color-nc-warn: var(--warn);
+  --color-nc-line: var(--line);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  min-height: 100%;
+}
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+::selection { background: rgba(34, 211, 238, 0.28); }
+
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse at center, black 20%, transparent 75%);
+}
+
+.panel {
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border-radius: 1.25rem;
+}
+
+.field {
+  width: 100%;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text);
+  padding: 0.75rem 0.9rem;
+  font: inherit;
+}
+.field:focus { border-color: var(--cyan); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #67e8f9, #06b6d4);
+  color: #042033;
+  box-shadow: var(--glow);
+}
+[data-theme="light"] .btn-primary { color: #f8fbff; background: linear-gradient(180deg, #0e7490, #155e75); }
+.btn-ghost {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+.btn-danger { background: var(--danger); color: white; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { animation: none !important; transition: none !important; }
+}

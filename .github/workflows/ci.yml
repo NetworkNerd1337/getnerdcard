@@ -65,6 +65,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Test
+        run: npm test
+
       # next build --webpack, the same command Hostinger runs.
       - name: Build
         run: npm run build

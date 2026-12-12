@@ -1,0 +1,41 @@
+/* Canonical NerdCard tokens. apps/web/app/tokens.css and apps/app/app/tokens.css must match. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #04101f;
+  --bg-2: #07182e;
+  --bg-3: #0c2340;
+  --card: rgba(7, 22, 44, 0.88);
+  --text: #e7f2fb;
+  --muted: #9aafc6;
+  --cyan: #22d3ee;
+  --cyan-dim: rgba(34, 211, 238, 0.14);
+  --blue: #3b82f6;
+  --orange: #ff8a1e;
+  --danger: #fb7185;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --line: rgba(125, 211, 252, 0.2);
+  --shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+  --glow: 0 0 24px rgba(34, 211, 238, 0.35);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f7fb;
+  --bg-2: #ffffff;
+  --bg-3: #e7eef8;
+  --card: #ffffff;
+  --text: #0c1b33;
+  --muted: #3d5270;
+  --cyan: #0e7490;
+  --cyan-dim: rgba(14, 116, 144, 0.1);
+  --blue: #1d4ed8;
+  --orange: #c2410c;
+  --danger: #be123c;
+  --ok: #047857;
+  --warn: #b45309;
+  --line: rgba(14, 80, 120, 0.18);
+  --shadow: 0 16px 40px rgba(12, 27, 51, 0.08);
+  --glow: 0 0 0 1px rgba(14, 116, 144, 0.2);
+}

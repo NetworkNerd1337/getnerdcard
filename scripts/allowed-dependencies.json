@@ -1,7 +1,8 @@
 {
-  "_comment": "Direct dependencies allowed in package.json. Adding one needs the owner's approval. Licenses must be permissive.",
+  "_comment": "Direct dependencies allowed in package.json. Adding one needs the owner's approval. Licenses must be permissive. Build tools live in dependencies so Hostinger still installs them when NODE_ENV=production.",
   "allowedLicenses": [
     "MIT",
+    "MIT-0",
     "ISC",
     "BSD-2-Clause",
     "BSD-3-Clause",
@@ -13,18 +14,30 @@
     "(MIT OR CC0-1.0)"
   ],
   "dependencies": [
-    "next",
-    "react",
-    "react-dom"
-  ],
-  "devDependencies": [
+    "@node-rs/argon2",
     "@tailwindcss/postcss",
     "@types/node",
+    "@types/nodemailer",
+    "@types/qrcode",
     "@types/react",
     "@types/react-dom",
+    "drizzle-orm",
+    "mysql2",
+    "next",
+    "nodemailer",
+    "otpauth",
+    "postcss",
+    "qrcode",
+    "react",
+    "react-dom",
+    "tailwindcss",
+    "typescript",
+    "zod"
+  ],
+  "devDependencies": [
+    "@playwright/test",
     "eslint",
     "eslint-config-next",
-    "tailwindcss",
-    "typescript"
+    "tsx"
   ]
 }

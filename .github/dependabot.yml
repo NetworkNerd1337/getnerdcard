@@ -2,8 +2,10 @@
 # Dependabot updates that SHA and the version comment on the same line.
 # npm updates are grouped so each directory opens one pull request, not one per package.
 # @types/node major updates are ignored. Types stay on Node 22, the version Hostinger runs.
-# Minor and patch updates still open. When the repo becomes a monorepo, add one
-# npm block per package directory (apps/web, apps/app, packages/*).
+# Minor and patch updates still open.
+# npm workspaces share one lockfile at the repository root, so one npm entry covers
+# apps/web, apps/app, and packages/brand. TypeScript stays below 6.1 because
+# eslint-config-next's peer range is ">=4.8.4 <6.1.0".
 
 version: 2
 updates:
@@ -26,5 +28,8 @@ updates:
           - "*"
     ignore:
       - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "typescript"
         update-types:
           - "version-update:semver-major"

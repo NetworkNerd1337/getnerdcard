@@ -1,0 +1,57 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import Link from "next/link";
+import { signupAction } from "@/lib/actions/auth";
+import type { ActionState } from "@/lib/action-state";
+import { StrengthMeter } from "@/components/strength-meter";
+
+export default function SignupPage() {
+  const [state, action, pending] = useActionState(signupAction, {} as ActionState);
+  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [hint, setHint] = useState("");
+  return (
+    <main id="content" className="mx-auto w-full max-w-md px-4 py-10">
+      <h1 className="font-display text-3xl font-semibold">Create your card</h1>
+      <p className="mt-2 text-sm text-nc-muted">Confirm the email before the portal opens.</p>
+      <form action={action} className="panel mt-6 space-y-3 p-5">
+        <label className="block text-sm">Email
+          <input className="field mt-1" name="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="block text-sm">Username
+          <input
+            className="field mt-1"
+            name="username"
+            required
+            minLength={3}
+            maxLength={30}
+            value={username}
+            onChange={async (e) => {
+              const value = e.target.value;
+              setUsername(value);
+              if (value.length < 3) return setHint("");
+              const res = await fetch(`/api/username?name=${encodeURIComponent(value)}`);
+              const data = (await res.json()) as { available?: boolean; reason?: string };
+              setHint(data.available ? "Available" : data.reason === "reserved" ? "Reserved" : "Unavailable");
+            }}
+          />
+        </label>
+        {hint ? <p className="text-xs text-nc-muted">{hint}</p> : null}
+        <label className="block text-sm">Password
+          <input className="field mt-1" name="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <StrengthMeter password={password} username={username} email={email} />
+        <label className="block text-sm">Confirm password
+          <input className="field mt-1" name="confirm" type="password" required />
+        </label>
+        <input className="hidden" name="company_website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+        {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
+        {state.ok ? <p className="text-sm text-nc-ok" role="status">{state.ok}</p> : null}
+        <button className="btn btn-primary w-full" disabled={pending}>{pending ? "Creating…" : "Create account"}</button>
+        <p className="text-sm text-nc-muted">Already registered? <Link className="text-nc-cyan" href="/login">Sign in</Link></p>
+      </form>
+    </main>
+  );
+}
