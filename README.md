@@ -42,6 +42,7 @@ Requirements: Node.js 20.9 or newer (Node 20 LTS or 22 LTS recommended) and npm.
 npm ci          # install exact dependencies from package-lock.json
 npm run dev     # development server at http://localhost:3000
 npm run lint    # ESLint
+npm run typecheck  # tsc --noEmit
 npm run build   # production build (output in .next/)
 npm run start   # serve the production build (honors the PORT environment variable)
 ```
@@ -79,7 +80,11 @@ Pushes to `main` are picked up by Hostinger and redeployed. Never commit secrets
 
 ## Contributing and security
 
-Work happens on feature branches with pull requests into `main`. Never commit secrets (tokens, passwords, `.env` files).
+Work happens on feature branches with pull requests into `main`. CI (lint, typecheck, build on Node 22 and 24) must pass. Never commit secrets (tokens, passwords, `.env` files).
+
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -10,7 +10,10 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "version:check": "node scripts/check-version.mjs",
+    "supply-chain": "node scripts/check-supply-chain.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

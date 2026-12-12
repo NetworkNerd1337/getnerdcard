@@ -1,0 +1,10 @@
+# Workflow and package-manifest changes need the maintainer.
+# A ruleset has to require a review from code owners before this file is enforced.
+
+/.github/ @NetworkNerd1337
+/package.json @NetworkNerd1337
+/package-lock.json @NetworkNerd1337
+/apps/*/package.json @NetworkNerd1337
+/packages/*/package.json @NetworkNerd1337
+/scripts/allowed-dependencies.json @NetworkNerd1337
+/scripts/check-supply-chain.mjs @NetworkNerd1337

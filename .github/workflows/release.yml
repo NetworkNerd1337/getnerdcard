@@ -1,0 +1,57 @@
+# Publishing a GitHub Release for a vX.Y.Z tag.
+# The tag must match the package.json version. The release body is the
+# matching CHANGELOG section. This does not deploy anything: Hostinger deploys
+# from main on every push, not from tags.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Require a stable tag that matches package.json
+        run: |
+          node scripts/check-version.mjs
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "Tag $TAG does not match package.json version v$VERSION"
+            exit 1
+          fi
+
+      - name: Notes from CHANGELOG
+        id: notes
+        run: |
+          node scripts/changelog-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+          {
+            echo "title<<EOF"
+            node scripts/changelog-notes.mjs --title "$GITHUB_REF_NAME"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          name: ${{ steps.notes.outputs.title }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          generate_release_notes: false
