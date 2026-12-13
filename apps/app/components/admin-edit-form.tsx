@@ -82,7 +82,7 @@ export function AdminEditForm({
             <option value="ultra">Pro Ultra</option>
           </select>
         </label>
-        <p className="text-sm text-nc-muted">Standard follows this account's real Stripe plan, or Free. Pro and Pro Ultra are administrator overrides and do not change Stripe.</p>
+        <p className="text-sm text-nc-muted">Standard follows the real Stripe plan for this account, or Free. Pro and Pro Ultra are administrator overrides and do not change Stripe.</p>
         <label className="text-sm">Status
           <select className="field mt-1" name="status" defaultValue={user.status}>
             <option value="active">Active</option>
