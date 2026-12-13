@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { entitledPlan, isPlanId, planCatalog } from "@/lib/plan";
+import { isPlanId, planCatalog, planWithOverride } from "@/lib/plan";
 import { cards, subscriptions, users } from "@/lib/schema";
 
 export const metadata = { title: "Users" };
@@ -52,11 +52,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           <tbody>
             {rows.length ? rows.map((user) => {
               const sub = subs.find((row) => row.userId === user.id);
-              const entitled = entitledPlan({
+              const entitled = planWithOverride({
+                override: user.planOverride,
                 compPlan: sub?.compPlan && isPlanId(sub.compPlan) ? sub.compPlan : null,
                 stripePlan: sub?.stripePlan && isPlanId(sub.stripePlan) ? sub.stripePlan : "free",
                 status: sub?.status ?? "none",
-              });
+              }).plan;
               const count = Number(counts.find((row) => row.userId === user.id)?.n ?? 0);
               return (
               <tr key={user.id} className="border-t border-nc-line">

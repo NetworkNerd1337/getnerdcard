@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+test("dashboard link and identity go home", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "webkit-iphone", "desktop sidebar only");
+  await page.goto("/e2e/nav");
+  const header = page.locator("header").getByRole("link", { name: "Dashboard" });
+  await expect(header).toHaveAttribute("href", "/dashboard");
+  const sidebar = page.locator("aside").getByRole("link", { name: "Dashboard", exact: true });
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveAttribute("href", "/dashboard");
+  await expect(page.getByRole("link", { name: "My cards" })).toHaveCount(0);
+});
+
 test("desktop sidebar shows profile settings without opening a menu", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "webkit-iphone", "desktop sidebar only");
   await page.goto("/e2e/nav");
@@ -17,7 +28,9 @@ test("phone menu button opens the account drawer", async ({ page }, testInfo) =>
   await page.goto("/e2e/nav");
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await expect(menu).toBeVisible();
+  await expect(page.locator("header").getByRole("link", { name: "Dashboard" })).toBeVisible();
   await menu.click();
+  await expect(page.getByRole("dialog", { name: "Account" }).getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
   const drawer = page.getByRole("dialog", { name: "Account" });
   const link = drawer.getByRole("link", { name: "Profile settings" });
   await expect(link).toBeVisible();

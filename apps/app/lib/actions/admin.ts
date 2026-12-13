@@ -84,6 +84,30 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   if (removesAdmin && (await countActiveAdmins(target.id)) < 1) {
     return { error: "The directory needs at least one active admin." };
   }
+  const choice = String(formData.get("plan_override") || "standard");
+  if (choice !== "standard" && choice !== "pro" && choice !== "ultra") return { error: "Choose a subscription." };
+  const { accountPlan, deletePersonasBeyond, listCards } = await import("@/lib/cards");
+  const { cardLimit } = await import("@/lib/plan");
+  const { personasToDelete } = await import("@/lib/card-policy");
+  const { personaLabel } = await import("@/lib/cards");
+  const current = await accountPlan(id);
+  const nextOverride = choice === "standard" ? null : choice;
+  const allowance = cardLimit(nextOverride ?? current.legitimate);
+  const changing = nextOverride !== current.override;
+  const owned = await listCards(id);
+  const extras = changing ? personasToDelete(
+    owned.map((card) => ({
+      id: card.id,
+      name: personaLabel(card, target.username),
+      isDefault: card.isDefault,
+      createdAt: card.createdAt,
+    })),
+    allowance,
+  ) : [];
+  if (extras.length && formData.get("confirm_delete") !== "yes") {
+    return { error: "Confirm deleting the extra personas before saving this subscription." };
+  }
+  const deleted = extras.length ? await deletePersonasBeyond(id, allowance, target.username) : [];
   const meta = await requestMeta();
   await (await getDb()).update(users).set({
     email,
@@ -91,6 +115,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     username: username.value,
     role,
     status,
+    planOverride: nextOverride,
     firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
     lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
     displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
@@ -105,7 +130,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     actorId: gate.session.user.id,
     ip: meta.ip,
     userAgent: meta.userAgent,
-    metadata: { role, status, username: username.value },
+    metadata: { role, status, username: username.value, planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name) },
   });
   redirect(`/admin/users/${id}?notice=User+saved`);
 }

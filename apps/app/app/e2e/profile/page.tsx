@@ -39,6 +39,7 @@ const user = {
   avatarUpdatedAt: null,
   termsAcceptedAt: null,
   termsVersion: null,
+  planOverride: null,
   createdAt: "2026-12-12 00:00:00.000",
   updatedAt: "2026-12-12 00:00:00.000",
 } as UserRow;

@@ -48,6 +48,18 @@ export function entitledPlan(input: { compPlan: PlanId | null; stripePlan: PlanI
   return maxPlan(input.compPlan ?? "free", paid);
 }
 
+/** An admin override replaces the Stripe and complimentary result. Null means Standard. */
+export function planWithOverride(input: {
+  override: string | null | undefined;
+  compPlan: PlanId | null;
+  stripePlan: PlanId;
+  status: string;
+}): { plan: PlanId; legitimate: PlanId; override: PlanId | null } {
+  const legitimate = entitledPlan({ compPlan: input.compPlan, stripePlan: input.stripePlan, status: input.status });
+  const override = input.override && isPlanId(input.override) && input.override !== "free" ? input.override : null;
+  return { plan: override ?? legitimate, legitimate, override };
+}
+
 export function priceEnv(plan: "pro" | "ultra", interval: "month" | "year", env: Record<string, string | undefined> = process.env): string {
   const key =
     plan === "pro"

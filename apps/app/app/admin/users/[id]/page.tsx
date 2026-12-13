@@ -11,7 +11,7 @@ import {
   verifyUserAction,
 } from "@/lib/actions/admin";
 import { AdminEditForm } from "@/components/admin-edit-form";
-import { accountPlan, listCards } from "@/lib/cards";
+import { accountPlan, listCards, personaLabel } from "@/lib/cards";
 import { planCatalog } from "@/lib/plan";
 
 export const metadata = { title: "Edit user" };
@@ -38,7 +38,23 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
         <button className="btn btn-primary">Save complimentary plan</button>
       </form>
       {user.bootstrapKind ? <p className="text-sm text-nc-orange">Bootstrap account: {user.bootstrapKind}{user.mfaRequired ? " · email MFA required" : ""}</p> : null}
-      <AdminEditForm user={user} action={updateUserAction} deleteAction={deleteUserAction} />
+      <AdminEditForm
+        user={user}
+        subscription={{
+          value: plan.override === "pro" || plan.override === "ultra" ? plan.override : "standard",
+          legitimateLimit: planCatalog()[plan.legitimate].cards,
+          proLimit: catalog.pro.cards,
+          ultraLimit: catalog.ultra.cards,
+          personas: cards.map((card) => ({
+            id: card.id,
+            name: personaLabel(card, user.username),
+            isDefault: card.isDefault,
+            createdAt: card.createdAt,
+          })),
+        }}
+        action={updateUserAction}
+        deleteAction={deleteUserAction}
+      />
       <div className="flex flex-wrap gap-2">
         <form action={disableUserAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">{user.status === "active" ? "Disable" : "Enable"}</button></form>
         <form action={forceResetAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">Force password reset</button></form>
