@@ -5,10 +5,11 @@
  * `node:` specifiers.
  *
  * The process working directory differs between hosts (the app folder locally,
- * the repository root on Hostinger), so several locations are tried. A startup
+ * the repository root elsewhere) and Hostinger ships only .next, so the build
+ * copies the startup files into .next/runtime; several locations are tried. A startup
  * failure is logged but never thrown: throwing here makes every route return 500.
  */
-const CANDIDATES = ["scripts/startup.mjs", "apps/app/scripts/startup.mjs"];
+const CANDIDATES = [".next/runtime/scripts/startup.mjs", "scripts/startup.mjs", "apps/app/scripts/startup.mjs"];
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
