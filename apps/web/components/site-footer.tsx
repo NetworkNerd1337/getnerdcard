@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { PROFILES } from "@/lib/seo";
 import { LOGIN_URL, SIGNUP_URL, SUPPORT_EMAIL } from "@/lib/site";
 
 const legal = [
@@ -30,7 +31,23 @@ export function SiteFooter() {
           ))}
         </div>
       </div>
-      <p className="px-4 pb-8 text-center text-sm text-nc-muted">Made by networknerd1337</p>
+      <div className="px-4 pb-8 text-center text-sm text-nc-muted">
+        <p>Built by NetworkNerd</p>
+        <ul className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          {PROFILES.map((profile) => (
+            <li key={profile.href}>
+              <a
+                className="inline-flex min-h-11 items-center hover:text-nc-ink"
+                href={profile.href}
+                target="_blank"
+                rel={"rel" in profile ? profile.rel : "noopener"}
+              >
+                {profile.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
     </footer>
   );
 }

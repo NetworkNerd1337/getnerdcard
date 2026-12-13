@@ -1,13 +1,27 @@
 import type { Metadata } from "next";
 
+export const TWITTER_HANDLE = "@networknerd1337";
+
 export const SITE_URL = "https://getnerdcard.com";
 export const TITLE_BRAND = "NerdCard Digital Business Cards";
 export const OG_ALT = "NerdCard, a free digital business card from NetworkNerd. Connect. Share. Network.";
 
-/** Real public profiles named in this repo. No social accounts are invented. */
+/** Public profiles Ryan approved for NetworkNerd, plus the GitHub account that owns this repo. */
 export const SAME_AS = [
   "https://github.com/NetworkNerd1337",
   "https://github.com/NetworkNerd1337/getnerdcard",
+  "https://www.linkedin.com/in/networknerd1337/",
+  "https://x.com/networknerd1337",
+  "https://mastodon.social/@networknerd1337",
+  "https://networknerd1337.com/",
+] as const;
+
+export const PROFILES = [
+  { href: "https://github.com/NetworkNerd1337", label: "GitHub" },
+  { href: "https://www.linkedin.com/in/networknerd1337/", label: "LinkedIn" },
+  { href: "https://x.com/networknerd1337", label: "X" },
+  { href: "https://mastodon.social/@networknerd1337", label: "Mastodon", rel: "me noopener" },
+  { href: "https://networknerd1337.com/", label: "networknerd1337.com" },
 ] as const;
 
 export const KEYWORDS = [
@@ -58,6 +72,8 @@ export function pageMeta(input: {
     },
     twitter: {
       card: "summary_large_image",
+      site: TWITTER_HANDLE,
+      creator: TWITTER_HANDLE,
       title,
       description: input.description,
       images: [{ url: "/twitter-image", alt: OG_ALT }],

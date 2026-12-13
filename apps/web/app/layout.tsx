@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { KEYWORDS, OG_ALT, SITE_URL } from "@/lib/seo";
+import { KEYWORDS, OG_ALT, SITE_URL, TWITTER_HANDLE } from "@/lib/seo";
 import { graphLd, organizationLd, softwareLd, websiteLd } from "@/lib/structured-data";
 import "./globals.css";
 
@@ -30,6 +30,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    site: TWITTER_HANDLE,
+    creator: TWITTER_HANDLE,
     title: "NerdCard Digital Business Cards",
     description,
     images: [{ url: "/twitter-image", alt: OG_ALT }],

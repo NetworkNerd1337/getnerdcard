@@ -27,7 +27,7 @@ Prices in copy and structured data match the app defaults: Free $0 (1 card), Pro
 ## In the repo
 
 - Unique titles, descriptions, canonical URLs, Open Graph, Twitter cards, robots, keywords, author, and creator.
-- JSON-LD for Organization, WebSite, SoftwareApplication, FAQPage, and BreadcrumbList. `sameAs` is only the GitHub profile and this repo. No other social profiles are named in the repo.
+- JSON-LD for Organization, WebSite, SoftwareApplication, FAQPage, and BreadcrumbList. Organization `sameAs` lists GitHub, LinkedIn (`https://www.linkedin.com/in/networknerd1337/`), X (`https://x.com/networknerd1337`), Mastodon (`https://mastodon.social/@networknerd1337`), and `https://networknerd1337.com/` (it forwards to ryanthomashuff.com). Twitter card `site` and `creator` are `@networknerd1337`. The footer links those profiles. The Mastodon link uses `rel="me noopener"` so the account can verify the site.
 - `sitemap.xml`, `robots.txt`, `humans.txt`, and `llms.txt`.
 - A redirect from `www.getnerdcard.com` to `https://getnerdcard.com` when the request reaches this Next.js app.
 

@@ -3,6 +3,10 @@ Name: Ryan Huff
 Brand: NetworkNerd
 Contact: support@getnerdcard.com
 GitHub: https://github.com/NetworkNerd1337
+LinkedIn: https://www.linkedin.com/in/networknerd1337/
+X: https://x.com/networknerd1337
+Mastodon: https://mastodon.social/@networknerd1337
+Website: https://networknerd1337.com/
 
 /* SITE */
 Language: English
