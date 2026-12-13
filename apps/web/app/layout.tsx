@@ -1,23 +1,38 @@
 import type { Metadata, Viewport } from "next";
+import { JsonLd } from "@/components/json-ld";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { KEYWORDS, OG_ALT, SITE_URL } from "@/lib/seo";
+import { graphLd, organizationLd, softwareLd, websiteLd } from "@/lib/structured-data";
 import "./globals.css";
 
-const description = "Digital business cards you share by link, QR, or NFC. The other person saves the contact in one tap. No app install.";
+const description = "NerdCard is a free digital business card from NetworkNerd. Share it by link, QR code, or NFC, and the other person saves a vCard. No app install.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://getnerdcard.com"),
-  title: { default: "NerdCard", template: "%s | NerdCard" },
+  metadataBase: new URL(SITE_URL),
+  title: { default: "NerdCard Digital Business Cards", template: "%s | NerdCard Digital Business Cards" },
   description,
   applicationName: "NerdCard",
-  alternates: { canonical: "/" },
+  authors: [{ name: "NetworkNerd", url: "https://github.com/NetworkNerd1337" }],
+  creator: "NetworkNerd",
+  category: "Business",
+  keywords: KEYWORDS,
+  formatDetection: { telephone: false, email: false, address: false },
+  robots: { index: true, follow: true },
+  alternates: { canonical: `${SITE_URL}/` },
   openGraph: {
     type: "website",
     siteName: "NerdCard",
-    url: "https://getnerdcard.com",
+    url: `${SITE_URL}/`,
+    title: "NerdCard Digital Business Cards",
+    description,
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: OG_ALT }],
   },
   twitter: {
     card: "summary_large_image",
+    title: "NerdCard Digital Business Cards",
+    description,
+    images: [{ url: "/twitter-image", alt: OG_ALT }],
   },
   icons: {
     icon: [
@@ -40,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="h-full antialiased" data-theme="dark">
       <head>
+        <link rel="preload" href="/brand/icon.webp" as="image" type="image/webp" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem("nc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}})();`,
@@ -47,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="flex min-h-full flex-col">
+        <JsonLd data={graphLd([organizationLd(), websiteLd(), softwareLd()])} />
         <div aria-hidden="true" className="bg-grid pointer-events-none fixed inset-0" />
         <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-nc-cyan focus:px-3 focus:py-2 focus:text-[#042033]">
           Skip to content

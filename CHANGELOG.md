@@ -6,6 +6,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Added:** Search metadata, structured data, and a keyword map for the getnerdcard.com marketing site. Titles, descriptions, and FAQ answers match the product. `docs/SEO.md` lists the steps that stay outside the repo.
 - **Added:** The marketing site at getnerdcard.com replaces the coming-soon page. Home, features, and pricing use the app's navy and cyan theme, and the sign-up and log-in links go to the app.
 - **Fixed:** App screens use one type scale, solid dialogs, and buttons whose label contrast meets AA. The dashboard sidebar starts at 960px so a laptop near 1000px wide keeps the full menu. Phone headers no longer show a desktop Menu button, fields stay 16px for the on-screen keyboard, and empty, loading, and error states use the same panel.
 - **Added:** Repository workflow: CI (lint, typecheck, build on Node 22 and 24), release workflow, issue and pull request templates, CODEOWNERS, Dependabot, supply-chain checks, and contributing and security docs.

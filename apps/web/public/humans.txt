@@ -1,0 +1,12 @@
+/* TEAM */
+Name: Ryan Huff
+Brand: NetworkNerd
+Contact: support@getnerdcard.com
+GitHub: https://github.com/NetworkNerd1337
+
+/* SITE */
+Language: English
+Standards: HTML, CSS
+Component: NerdCard digital business cards
+Site: https://getnerdcard.com
+App: https://app.getnerdcard.com
