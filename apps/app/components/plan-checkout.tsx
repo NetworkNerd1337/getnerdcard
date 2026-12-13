@@ -50,8 +50,8 @@ function PayBox({ summary }: { summary: string }) {
     >
       <p className="text-sm text-nc-muted">{summary} <Link className="text-nc-cyan" href="/terms">Terms</Link>. <Link className="text-nc-cyan" href="/privacy">Privacy Policy</Link>.</p>
       <PaymentElement />
-      {error ? <p className="text-sm text-nc-danger">{error}</p> : null}
-      <button className="btn btn-primary" disabled={pending || !stripe}>{pending ? "Working…" : "Confirm payment"}</button>
+      {error ? <p className="text-sm text-nc-danger" role="alert">{error}</p> : null}
+      <button className="btn btn-primary" disabled={pending || !stripe} aria-busy={pending}>{pending ? "Working…" : "Confirm payment"}</button>
     </form>
   );
 }
@@ -89,7 +89,7 @@ export function PlanCheckout({
               <form action={action} className="mt-4" onSubmit={() => setChoice({ name, price, cadence: interval === "month" ? "every month" : "every year" })}>
                 <input type="hidden" name="plan" value={id} />
                 <input type="hidden" name="interval" value={interval} />
-                <button className="btn btn-primary" disabled={pending}>{pending ? "Working…" : `Subscribe to ${name}`}</button>
+                <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Working…" : `Subscribe to ${name}`}</button>
               </form>
             ) : (
               <button className="btn btn-ghost mt-4" type="button" disabled>Coming soon</button>
@@ -97,8 +97,8 @@ export function PlanCheckout({
           </article>
         ))}
       </div>
-      {state.error ? <p className="text-sm text-nc-danger">{state.error}</p> : null}
-      {state.ok ? <p className="text-sm text-nc-ok">{state.ok}</p> : null}
+      {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
+      {state.ok ? <p className="text-sm text-nc-ok" role="status">{state.ok}</p> : null}
       {secret && stripePromise ? (
         <div className="panel p-5">
           <h3 className="font-display text-xl">Payment</h3>

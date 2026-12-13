@@ -16,6 +16,10 @@ test("login dialog is visible inside the viewport", async ({ page }) => {
   await expect(email).toBeFocused();
   const portaled = await dialog.evaluate((node) => node.parentElement?.parentElement === document.body);
   expect(portaled).toBe(true);
+  const background = await dialog.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(background).toBe("rgb(4, 16, 31)");
+  const fontSize = await email.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
 
   const viewport = page.viewportSize();
   expect(viewport).toBeTruthy();

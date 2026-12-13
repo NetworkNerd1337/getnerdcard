@@ -24,7 +24,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-semibold">Plans & billing</h1>
+        <h1 className="page-title">Plans & billing</h1>
         <p className="mt-2 text-nc-muted">
           You are on {catalog[plan.plan].name}. {catalog[plan.plan].cards === 1 ? "One persona is included." : `Up to ${catalog[plan.plan].cards} personas.`}
           {plan.compPlan ? " A complimentary plan is applied." : ""}
@@ -32,8 +32,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           {plan.status === "past_due" ? " A payment is past due. Your personas stay available while Stripe retries it." : ""}
         </p>
       </div>
-      {query.paid ? <p className="panel p-4 text-sm">Payment received. Your plan updates as soon as Stripe confirms it.</p> : null}
-      {query.notice ? <p className="panel p-4 text-sm">{query.notice}</p> : null}
+      {query.paid ? <p className="panel p-4 text-sm" role="status">Payment received. Your plan updates as soon as Stripe confirms it.</p> : null}
+      {query.notice ? <p className="panel p-4 text-sm" role="status">{query.notice}</p> : null}
       <article className="panel p-5">
         <h2 className="font-display text-2xl">Free</h2>
         <p className="mt-2 text-sm text-nc-muted">One public card at your username. Always included.</p>

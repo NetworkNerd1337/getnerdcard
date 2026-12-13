@@ -27,6 +27,8 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   min-height: 100%;
+  overflow-x: clip;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 ::selection { background: rgba(34, 211, 238, 0.28); }
@@ -46,40 +48,108 @@ body {
   border-radius: 1.25rem;
 }
 
+/* Solid sheet. .panel uses a translucent card color, which lets the page show through dialogs. */
+.panel-solid { background: var(--bg); }
+
 .field {
   width: 100%;
+  min-height: 2.75rem;
   border-radius: 0.8rem;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  background: var(--bg-2);
   color: var(--text);
   padding: 0.75rem 0.9rem;
   font: inherit;
+  font-size: 1rem;
 }
-.field:focus { border-color: var(--cyan); }
+textarea.field { min-height: 6rem; }
+.field:focus-visible {
+  border-color: var(--cyan);
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.75rem;
-  border-radius: 999px;
-  padding: 0.55rem 1.1rem;
+/* In the components layer so utilities such as `hidden` and `min-[960px]:hidden` can override display. */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    border-radius: 999px;
+    padding: 0.55rem 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .btn:disabled { cursor: not-allowed; opacity: 0.6; }
+  .btn-primary {
+    background: linear-gradient(180deg, #67e8f9, #06b6d4);
+    color: #042033;
+    box-shadow: var(--glow);
+  }
+  /* White on the brighter teal failed AA. Darker stops keep the label readable. */
+  [data-theme="light"] .btn-primary {
+    color: #f8fbff;
+    background: linear-gradient(180deg, #0c6478, #084556);
+  }
+  .btn-ghost {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+  }
+  /* --danger is a light rose in the dark theme, so white text on it fails contrast. */
+  .btn-danger { background: #be123c; color: #fff; }
+  .card-face .btn-ghost {
+    color: #e7f2fb;
+    border-color: rgba(165, 243, 252, 0.45);
+  }
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  line-height: 1.2;
 }
-.btn-primary {
-  background: linear-gradient(180deg, #67e8f9, #06b6d4);
-  color: #042033;
-  box-shadow: var(--glow);
+@media (min-width: 640px) {
+  .page-title { font-size: 1.875rem; }
 }
-[data-theme="light"] .btn-primary { color: #f8fbff; background: linear-gradient(180deg, #0e7490, #155e75); }
-.btn-ghost {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
+
+.empty-state {
+  border: 1px dashed var(--line);
+  border-radius: 1.25rem;
+  background: var(--card);
+  padding: 1.5rem;
+  text-align: center;
 }
-.btn-danger { background: var(--danger); color: white; }
+
+.app-bar {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.page-shell {
+  padding-top: max(2.5rem, env(safe-area-inset-top));
+  padding-bottom: max(2.5rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--cyan);
+  flex: none;
+}
+@media (pointer: coarse) {
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 2.75rem;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

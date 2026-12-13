@@ -32,9 +32,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   };
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-semibold">{card.label}</h1>
+      <h1 className="page-title">{card.label}</h1>
       <p className="text-sm text-nc-muted">{card.isDefault ? "This persona is public at your username." : card.status === "inactive" ? "This persona is paused until you set it as the default or upgrade." : `Share it at /${session.user.username}/${card.slug}`}</p>
-      {query.notice ? <p className="panel p-4 text-sm">{query.notice}</p> : null}
+      {query.notice ? <p className="panel p-4 text-sm" role="status">{query.notice}</p> : null}
       {query.emailToken ? (
         <form action={confirmEmailChangeAction} className="panel p-4">
           <input type="hidden" name="token" value={query.emailToken} />

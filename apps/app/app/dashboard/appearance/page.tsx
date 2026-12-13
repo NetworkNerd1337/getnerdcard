@@ -6,7 +6,7 @@ export const metadata = { title: "Appearance" };
 export default function AppearancePage() {
   return (
     <div className="panel p-6">
-      <h1 className="font-display text-3xl font-semibold">Appearance</h1>
+      <h1 className="page-title">Appearance</h1>
       <p className="mt-3 text-nc-muted">The site theme toggle is in the header. Your public card uses one of these accents, chosen on Profile settings.</p>
       <ul className="mt-4 flex flex-wrap gap-3">
         {Object.entries(ACCENTS).map(([name, color]) => (

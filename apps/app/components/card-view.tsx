@@ -7,7 +7,7 @@ export function CardView({ card }: { card: PublicCard }) {
   const photo = card.hasAvatar ? `/api/avatar/${card.username}/${card.slug}` : "/brand/nc-monogram.webp";
   const cardQuery = `card=${encodeURIComponent(card.slug)}`;
   return (
-    <article className="panel overflow-hidden bg-[#07182e] text-[#e7f2fb]" style={{ ["--accent" as string]: card.accent === "cyan" ? "#22d3ee" : undefined }}>
+    <article className="card-face panel overflow-hidden bg-[#07182e] text-[#e7f2fb]" style={{ ["--accent" as string]: card.accent === "cyan" ? "#22d3ee" : undefined }}>
       <div className="bg-gradient-to-br from-cyan-400/20 via-transparent to-blue-500/10 px-6 pb-6 pt-8 text-center">
         <img src={photo} alt="" width={128} height={128} className="mx-auto h-28 w-28 rounded-full border border-cyan-300/40 object-cover shadow-[0_0_30px_rgba(34,211,238,0.35)]" />
         <h2 className="font-display mt-4 text-3xl font-semibold">

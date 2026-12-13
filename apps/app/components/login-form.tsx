@@ -18,14 +18,14 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
           <input type="hidden" name="next" value={next} />
           <label className="block text-sm">
             Email
-            <input className="field mt-1" name="email" type="email" autoComplete="username" required />
+            <input className="field mt-1" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
           </label>
           <label className="block text-sm">
             Password
             <input className="field mt-1" name="password" type="password" autoComplete="current-password" required />
           </label>
           {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
-          <button className="btn btn-primary w-full" disabled={pending}>{pending ? "Checking…" : "Sign in"}</button>
+          <button className="btn btn-primary w-full" disabled={pending} aria-busy={pending}>{pending ? "Checking…" : "Sign in"}</button>
           {state.unverified ? (
             <button className="btn btn-ghost w-full" formAction={resendAction} disabled={resendPending}>
               {resendPending ? "Sending…" : "Resend confirmation email"}
@@ -51,7 +51,7 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
           ) : null}
           {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
           {codeState.ok ? <p className="text-sm text-nc-ok" role="status">{codeState.ok}</p> : null}
-          <button className="btn btn-primary w-full" disabled={pending}>{pending ? "Checking…" : "Continue"}</button>
+          <button className="btn btn-primary w-full" disabled={pending} aria-busy={pending}>{pending ? "Checking…" : "Continue"}</button>
           {mode === "email" ? (
             <button className="btn btn-ghost w-full" formAction={codeAction} disabled={codePending}>
               {codePending ? "Sending…" : "Resend code"}
@@ -60,9 +60,9 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
         </form>
       )}
       {mode === "password" ? (
-        <p className="flex justify-between text-sm text-nc-muted">
-          <Link className="text-nc-cyan" href="/forgot-password">Forgot password</Link>
-          <Link className="text-nc-cyan" href="/signup">Create an account</Link>
+        <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-nc-muted">
+          <Link className="inline-flex min-h-11 items-center text-nc-cyan" href="/forgot-password">Forgot password</Link>
+          <Link className="inline-flex min-h-11 items-center text-nc-cyan" href="/signup">Create an account</Link>
         </p>
       ) : null}
     </div>

@@ -9,7 +9,7 @@ export default async function PrivacyPage() {
   if (!session) return null;
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-3xl font-semibold">Privacy & data</h1>
+      <h1 className="page-title">Privacy & data</h1>
       <div className="panel p-5">
         <p className="text-sm text-nc-muted">Public profile is {session.user.publicProfile ? "visible" : "hidden"}. Change field visibility on Profile settings.</p>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

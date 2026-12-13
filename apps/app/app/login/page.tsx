@@ -19,7 +19,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <main id="content" className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-10">
         <img src="/brand/wordmark.webp" alt="NerdCard. Connect. Share. Network." width={1186} height={752} className="mb-6 w-full" />
         <div className="panel p-5">
-          <h1 className="font-display mb-4 text-2xl font-semibold">{step ? "Check that it's you" : "Sign in"}</h1>
+          <h1 className="page-title mb-4">{step ? "Check that it's you" : "Sign in"}</h1>
           <LoginForm next={dest} mode={step ?? "password"} />
         </div>
       </main>

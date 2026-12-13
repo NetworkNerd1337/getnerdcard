@@ -42,7 +42,7 @@ export default async function PublicCardPage({ params }: { params: Promise<{ use
     }
   }
   return (
-    <main id="content" className="mx-auto w-full max-w-lg px-4 py-8">
+    <main id="content" className="page-shell mx-auto w-full max-w-lg">
       <CardView card={resolved.view} />
     </main>
   );

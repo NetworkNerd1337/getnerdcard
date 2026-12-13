@@ -8,7 +8,7 @@ import { completeness, displayNameOf, toPublicCard } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 import { appUrl } from "@/lib/time";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "My cards" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const session = await getSession();
@@ -24,18 +24,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
       <section className="space-y-4">
-        {notice ? <p className="panel p-4 text-sm">{notice}</p> : null}
+        {notice ? <p className="panel p-4 text-sm" role="status">{notice}</p> : null}
         <div className="panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs uppercase tracking-widest text-nc-cyan">{catalog[plan.plan].name}</p>
-              <h1 className="font-display text-2xl font-semibold">Your cards</h1>
+              <h1 className="page-title">My cards</h1>
             </div>
             <p className="text-sm text-nc-muted">{rows.length} of {plan.limit}</p>
           </div>
           <ul className="mt-4 grid gap-2">
             {rows.map((card) => (
-              <li key={card.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-2">
+              <li key={card.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{card.label || displayNameOf({ ...card, username: user.username })}</p>
                   <p className="truncate text-xs text-nc-muted">
@@ -45,10 +45,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </p>
                 </div>
                 {card.id !== current.id ? (
-                  <form action={selectCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost">Edit</button></form>
+                  <form action={selectCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost shrink-0">Edit</button></form>
                 ) : null}
                 {card.isDefault ? <span className="text-xs text-nc-cyan">Default</span> : (
-                  <form action={setDefaultCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost">Set as default</button></form>
+                  <form action={setDefaultCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost shrink-0">Set as default</button></form>
                 )}
               </li>
             ))}

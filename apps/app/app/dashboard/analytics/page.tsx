@@ -9,7 +9,7 @@ export default async function AnalyticsPage() {
   const stats = await statsFor(session.user.id);
   return (
     <div>
-      <h1 className="font-display text-3xl font-semibold">Analytics</h1>
+      <h1 className="page-title">Analytics</h1>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <article className="panel p-4"><p className="text-sm text-nc-muted">Views</p><p className="text-3xl">{stats.views}</p></article>
         <article className="panel p-4"><p className="text-sm text-nc-muted">Saves</p><p className="text-3xl">{stats.saves}</p></article>
@@ -17,7 +17,12 @@ export default async function AnalyticsPage() {
       </div>
       {stats.recent.length ? (
         <ul className="panel mt-4 space-y-2 p-4 text-sm">{stats.recent.map((event, i) => <li key={i}>{event.createdAt} · {event.type} {event.target || ""}</li>)}</ul>
-      ) : <p className="mt-4 text-nc-muted">No events yet. Share your card to start.</p>}
+      ) : (
+        <div className="empty-state mt-4">
+          <p className="font-display text-lg font-semibold text-nc-ink">No events yet</p>
+          <p className="mt-2 text-sm">Share your card to start seeing views, saves, and link taps.</p>
+        </div>
+      )}
     </div>
   );
 }

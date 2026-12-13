@@ -15,7 +15,7 @@ export default async function SecurityPage() {
   const events = await (await getDb()).select().from(auditEvents).where(eq(auditEvents.userId, session.user.id)).orderBy(desc(auditEvents.createdAt)).limit(20);
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-semibold">Security</h1>
+      <h1 className="page-title">Security</h1>
       <SecurityPanel username={session.user.username} email={session.user.email} method={session.user.mfaMethod} required={Boolean(session.user.mfaRequired)} />
       <section className="panel p-5">
         <h2 className="font-semibold">Active sessions</h2>
