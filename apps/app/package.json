@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/prepare.mjs && next dev --webpack -p 3001",
-    "build": "next build --webpack",
+    "build": "next build --webpack && node scripts/copy-runtime.mjs",
     "start": "node scripts/prepare.mjs && next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
