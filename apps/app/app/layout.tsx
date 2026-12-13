@@ -2,11 +2,31 @@ import type { Metadata, Viewport } from "next";
 import { Notice } from "@/components/notice";
 import "./globals.css";
 
+const appDescription = "Log in to NerdCard or create your card. Product details and pricing are on getnerdcard.com.";
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || "https://app.getnerdcard.com"),
-  title: { default: "NerdCard", template: "%s | NerdCard" },
-  description: "Digital business cards for people who build networks. Connect. Share. Network.",
+  title: { default: "Log in or create your NerdCard", template: "%s | NerdCard" },
+  description: appDescription,
   applicationName: "NerdCard",
+  authors: [{ name: "NetworkNerd", url: "https://github.com/NetworkNerd1337" }],
+  creator: "NetworkNerd",
+  robots: { index: true, follow: true },
+  alternates: { canonical: "https://app.getnerdcard.com/" },
+  openGraph: {
+    type: "website",
+    siteName: "NerdCard",
+    url: "https://app.getnerdcard.com/",
+    title: "Log in or create your NerdCard",
+    description: appDescription,
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "NerdCard. Log in or create your card." }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Log in or create your NerdCard",
+    description: appDescription,
+    images: [{ url: "/twitter-image", alt: "NerdCard. Log in or create your card." }],
+  },
   icons: {
     icon: [
       { url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" },

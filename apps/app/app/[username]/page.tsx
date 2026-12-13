@@ -7,11 +7,18 @@ import { logDbError } from "@/lib/db-error";
 import { isPrefetch, visitorHash } from "@/lib/http";
 import { resolvePublic } from "@/lib/public-card";
 import { getAuthSecret } from "@/lib/secrets";
+import { cardMetadata } from "@/lib/card-meta";
 import { validateUsernameFormat } from "@/lib/username";
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
-  return { title: username, description: `${username} on NerdCard` };
+  try {
+    const resolved = await resolvePublic(username);
+    if (resolved) return cardMetadata(resolved.view);
+  } catch (error) {
+    logDbError("public-card", error);
+  }
+  return { title: "Card", robots: { index: false, follow: false } };
 }
 
 export default async function PublicCardPage({ params }: { params: Promise<{ username: string }> }) {

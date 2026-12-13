@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "NerdCard",
     short_name: "NerdCard",
-    description: "Digital business cards. Connect. Share. Network.",
+    description: "Sign in and manage your NerdCard.",
     start_url: "/",
     display: "standalone",
     background_color: "#04101f",

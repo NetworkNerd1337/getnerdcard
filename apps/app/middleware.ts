@@ -15,6 +15,11 @@ export function middleware(request: NextRequest) {
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   response.headers.set("X-DNS-Prefetch-Control", "off");
   if (!local) response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+  const path = request.nextUrl.pathname;
+  const hidden = ["/login", "/signup", "/dashboard", "/admin", "/e2e", "/api", "/forgot-password", "/reset-password", "/verify-email", "/go", "/privacy", "/terms", "/cookies", "/acceptable-use"];
+  const isPrivate = hidden.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  if (isPrivate) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  else if (path !== "/") response.headers.set("X-Robots-Tag", "noindex");
   return response;
 }
 
