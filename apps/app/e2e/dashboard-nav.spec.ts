@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+test("desktop sidebar shows profile settings without opening a menu", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "webkit-iphone", "desktop sidebar only");
+  await page.goto("/e2e/nav");
+  const link = page.getByRole("link", { name: "Profile settings" });
+  await expect(link).toBeVisible();
+  const box = await link.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).toBeTruthy();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+});
+
+test("phone menu button opens the account drawer", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "webkit-iphone", "phone drawer only");
+  await page.goto("/e2e/nav");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const drawer = page.getByRole("dialog", { name: "Account" });
+  const link = drawer.getByRole("link", { name: "Profile settings" });
+  await expect(link).toBeVisible();
+  const box = await link.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).toBeTruthy();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual((viewport?.width ?? 0) + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+  const portaled = await drawer.evaluate((node) => node.parentElement?.parentElement === document.body);
+  expect(portaled).toBe(true);
+});
