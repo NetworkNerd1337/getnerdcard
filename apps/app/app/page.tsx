@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
+import { getSession } from "@/lib/session";
 
 const description = "Log in to NerdCard or create your card. Pricing and product details are on getnerdcard.com, not this app home page.";
 
@@ -23,13 +25,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  if (await getSession()) redirect("/dashboard");
   return (
     <>
       <div aria-hidden="true" className="bg-grid pointer-events-none fixed inset-0" />
       <SiteHeader />
-      <main id="content" className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-16 text-center">
-        <img src="/brand/wordmark.webp" alt="NerdCard wordmark. Connect. Share. Network." width={1186} height={752} className="h-28 w-auto max-w-full object-contain" />
+      <main id="content" className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-10 text-center sm:py-16">
+        <img
+          src="/brand/mascot-960.webp"
+          alt="Illustrated network engineer holding a glowing NerdCard"
+          width={960}
+          height={960}
+          className="h-auto w-full max-w-[16rem] rounded-[2rem] border border-nc-line object-contain shadow-[var(--shadow)] sm:max-w-sm md:max-w-md"
+        />
         <h1 className="font-display mt-8 text-4xl font-semibold tracking-tight sm:text-5xl">Log in or create your NerdCard.</h1>
         <p className="mt-4 max-w-xl text-lg text-nc-muted">
           This is the app. Create a card or sign in here. For what NerdCard is, and for plans, use the site at getnerdcard.com.

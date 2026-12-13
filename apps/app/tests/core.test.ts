@@ -31,6 +31,14 @@ describe("embedded migrations", () => {
     }
   });
 
+  it("keeps the home page character and the signed-in redirect", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "app", "page.tsx"), "utf8");
+    assert.match(source, /\/brand\/mascot-960\.webp/);
+    assert.match(source, /if \(await getSession\(\)\) redirect\("\/dashboard"\)/);
+    assert.match(source, /canonical: "https:\/\/app\.getnerdcard\.com\/"/);
+    assert.match(source, /title: \{ absolute: "Log in or create your NerdCard" \}/);
+  });
+
   it("does not read migration files from disk in the server module", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "startup-node.ts"), "utf8");
     assert.equal(source.includes("readFileSync"), false);

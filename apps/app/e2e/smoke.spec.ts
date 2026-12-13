@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("landing, login dialog, and auth redirects", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /your network, on one card/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /log in or create your nerdcard/i })).toBeVisible();
+  await expect(page.getByRole("img", { name: /illustrated network engineer/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create your NerdCard" })).toBeVisible();
   await page.getByRole("button", { name: "Login" }).click();
   await expect(page.getByRole("img", { name: /connect\. share\. network/i })).toBeVisible();
   await page.goto("/login");
