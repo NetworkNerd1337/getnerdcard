@@ -23,6 +23,37 @@ export function idsToDeactivate(cards: CardSlot[], limit: number): string[] {
   return active.filter((card) => !keep.has(card.id)).map((card) => card.id);
 }
 
+export type PersonaRecord = {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  createdAt: string;
+};
+
+/**
+ * Personas that must be removed so only `allowance` remain.
+ * The default is always kept. Remaining slots go to the oldest others. Newest extras are listed first.
+ */
+export function personasToDelete(personas: PersonaRecord[], allowance: number): PersonaRecord[] {
+  const cap = Math.max(1, allowance);
+  if (personas.length <= cap) return [];
+  const fallback = personas.find((persona) => persona.isDefault) ?? [...personas].sort(byCreated)[0];
+  const keep = new Set<string>();
+  if (fallback) keep.add(fallback.id);
+  const others = personas.filter((persona) => !keep.has(persona.id)).sort(byCreated);
+  for (const persona of others) {
+    if (keep.size >= cap) break;
+    keep.add(persona.id);
+  }
+  return personas.filter((persona) => !keep.has(persona.id)).sort((a, b) => -byCreated(a, b));
+}
+
+function byCreated(a: PersonaRecord, b: PersonaRecord): number {
+  if (a.createdAt < b.createdAt) return -1;
+  if (a.createdAt > b.createdAt) return 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 export function slugifyCard(input: string): string | null {
   const slug = input
     .trim()

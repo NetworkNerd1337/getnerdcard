@@ -1,0 +1,2 @@
+ALTER TABLE users
+  ADD COLUMN plan_override VARCHAR(16) NULL;

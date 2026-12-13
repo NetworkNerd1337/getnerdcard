@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { handleBillingEvent, idsToDeactivate, nextSlug, slugifyCard, type BillingStore, type CardSlot } from "../lib/card-policy";
+import { handleBillingEvent, idsToDeactivate, nextSlug, personasToDelete, slugifyCard, type BillingStore, type CardSlot, type PersonaRecord } from "../lib/card-policy";
 import { contentSecurityPolicy } from "../lib/csp";
-import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
+import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
 import { isStripeResourceMissing } from "../lib/stripe-error";
 
 function slots(partial: Array<Partial<CardSlot> & Pick<CardSlot, "id">>): CardSlot[] {
@@ -40,6 +40,17 @@ describe("plan limits", () => {
     assert.equal(entitledPlan({ compPlan: "pro", stripePlan: "ultra", status: "active" }), "ultra");
   });
 
+  it("lets an admin override replace the Stripe plan and clears back to the legitimate plan", () => {
+    const base = { compPlan: null, stripePlan: "pro" as const, status: "active" };
+    assert.equal(planWithOverride({ ...base, override: "ultra" }).plan, "ultra");
+    assert.equal(planWithOverride({ ...base, override: null }).plan, "pro");
+    assert.equal(planWithOverride({ ...base, override: null }).legitimate, "pro");
+    assert.equal(planWithOverride({ override: null, compPlan: null, stripePlan: "free", status: "none" }).plan, "free");
+    assert.equal(planWithOverride({ override: "free", compPlan: null, stripePlan: "pro", status: "active" }).plan, "pro");
+    assert.equal(cardLimit(planWithOverride({ ...base, override: "ultra" }).plan), 10);
+    assert.equal(cardLimit(planWithOverride({ ...base, override: null }).legitimate), 5);
+  });
+
   it("maps price ids from the environment and stays off when Stripe is not configured", () => {
     const env = {
       STRIPE_PRICE_PRO_MONTHLY: "price_pro_m",
@@ -64,6 +75,22 @@ describe("card personas", () => {
     assert.deepEqual(idsToDeactivate(cards, 1), ["new", "old"]);
     assert.deepEqual(idsToDeactivate(cards, 2), ["old"]);
     assert.deepEqual(idsToDeactivate(cards, 5), []);
+  });
+
+  it("deletes newest extras first and always keeps the default within the legitimate allowance", () => {
+    const personas: PersonaRecord[] = [
+      { id: "default", name: "Main", isDefault: true, createdAt: "2026-01-01" },
+      { id: "oldest", name: "Oldest", isDefault: false, createdAt: "2026-02-01" },
+      { id: "middle", name: "Middle", isDefault: false, createdAt: "2026-03-01" },
+      { id: "newest", name: "Newest", isDefault: false, createdAt: "2026-04-01" },
+    ];
+    assert.deepEqual(personasToDelete(personas, 1).map((persona) => persona.id), ["newest", "middle", "oldest"]);
+    assert.deepEqual(personasToDelete(personas, 5).map((persona) => persona.id), []);
+    assert.deepEqual(personasToDelete(personas, 2).map((persona) => persona.name), ["Newest", "Middle"]);
+    const kept = new Set(personas.map((persona) => persona.id));
+    for (const removed of personasToDelete(personas, 2)) kept.delete(removed.id);
+    assert.equal(kept.has("default"), true);
+    assert.equal(kept.has("oldest"), true);
   });
 
   it("builds a DNS-safe slug that is unique for the user", () => {

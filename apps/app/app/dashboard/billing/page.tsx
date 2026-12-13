@@ -14,20 +14,23 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const plan = await accountPlan(session.user.id);
   const catalog = planCatalog();
   const ready = stripeConfigured();
-  const [proMonth, proYear, ultraMonth, ultraYear, card] = await Promise.all([
-    displayPrice("pro", "month"),
-    displayPrice("pro", "year"),
-    displayPrice("ultra", "month"),
-    displayPrice("ultra", "year"),
-    plan.stripeCustomerId ? cardOnFile(plan.stripeCustomerId, session.user.id) : Promise.resolve(null),
-  ]);
+  const overridden = Boolean(plan.override);
+  const [proMonth, proYear, ultraMonth, ultraYear, card] = overridden
+    ? ["", "", "", "", null]
+    : await Promise.all([
+        displayPrice("pro", "month"),
+        displayPrice("pro", "year"),
+        displayPrice("ultra", "month"),
+        displayPrice("ultra", "year"),
+        plan.stripeCustomerId ? cardOnFile(plan.stripeCustomerId, session.user.id) : Promise.resolve(null),
+      ]);
   return (
     <div className="space-y-6">
       <div>
         <h1 className="page-title">Plans & billing</h1>
         <p className="mt-2 text-nc-muted">
           You are on {catalog[plan.plan].name}. {catalog[plan.plan].cards === 1 ? "One persona is included." : `Up to ${catalog[plan.plan].cards} personas.`}
-          {plan.compPlan ? " A complimentary plan is applied." : ""}
+          {overridden ? " Plan set by an administrator." : plan.compPlan ? " A complimentary plan is applied." : ""}
           {plan.cancelAtPeriodEnd && plan.currentPeriodEnd ? ` Access continues until ${plan.currentPeriodEnd}.` : ""}
           {plan.status === "past_due" ? " A payment is past due. Your personas stay available while Stripe retries it." : ""}
         </p>
@@ -38,11 +41,17 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <h2 className="font-display text-2xl">Free</h2>
         <p className="mt-2 text-sm text-nc-muted">One public card at your username. Always included.</p>
       </article>
-      {card ? <p className="text-sm text-nc-muted">Card on file from Stripe: {card.brand} ···· {card.last4}, expires {card.expMonth}/{card.expYear}. NerdCard does not store this.</p> : null}
-      <PlanCheckout ready={ready} publishableKey={ready ? publishableKey() : ""} prices={{ proMonth, proYear, ultraMonth, ultraYear }} />
-      <form action={portalAction}>
-        <button className="btn btn-ghost" disabled={!plan.stripeCustomerId}>Manage payment method</button>
-      </form>
+      {overridden ? (
+        <p className="panel p-4 text-sm" role="status">Plan set by an administrator. Purchases and cancellation stay off until that override is cleared. Your Stripe subscription, if you have one, is unchanged.</p>
+      ) : (
+        <>
+          {card ? <p className="text-sm text-nc-muted">Card on file from Stripe: {card.brand} ···· {card.last4}, expires {card.expMonth}/{card.expYear}. NerdCard does not store this.</p> : null}
+          <PlanCheckout ready={ready} publishableKey={ready ? publishableKey() : ""} prices={{ proMonth, proYear, ultraMonth, ultraYear }} />
+          <form action={portalAction}>
+            <button className="btn btn-ghost" disabled={!plan.stripeCustomerId}>Manage payment method</button>
+          </form>
+        </>
+      )}
     </div>
   );
 }

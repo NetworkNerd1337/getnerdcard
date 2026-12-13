@@ -57,6 +57,7 @@ export const users = mysqlTable(
     avatarUpdatedAt: ts("avatar_updated_at"),
     termsAcceptedAt: ts("terms_accepted_at"),
     termsVersion: varchar("terms_version", { length: 32 }),
+    planOverride: varchar("plan_override", { length: 16 }),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
   },

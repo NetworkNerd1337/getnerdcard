@@ -3,8 +3,11 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { CARD_COOKIE } from "@/lib/constants";
 import { idsToDeactivate, nextSlug, slugifyCard, type CardSlot } from "@/lib/card-policy";
 import { getDb } from "@/lib/db";
-import { cardLimit, entitledPlan, isPlanId, type PlanId } from "@/lib/plan";
+import { personasToDelete } from "@/lib/card-policy";
+import { displayNameOf } from "@/lib/profile";
+import { cardLimit, isPlanId, planWithOverride, type PlanId } from "@/lib/plan";
 import {
+  analyticsEvents,
   cardImages,
   cards,
   profileImages,
@@ -17,6 +20,8 @@ import {
 
 export type AccountPlan = {
   plan: PlanId;
+  legitimate: PlanId;
+  override: PlanId | null;
   status: string;
   compPlan: PlanId | null;
   limit: number;
@@ -48,17 +53,24 @@ export async function subscriptionRow(userId: string): Promise<SubscriptionRow |
 }
 
 export async function accountPlan(userId: string): Promise<AccountPlan> {
-  const { dropStaleStripeLink } = await import("@/lib/billing");
-  await dropStaleStripeLink(userId);
+  const db = await getDb();
+  const [owner] = await db.select({ planOverride: users.planOverride }).from(users).where(eq(users.id, userId)).limit(1);
+  const override = owner?.planOverride && isPlanId(owner.planOverride) && owner.planOverride !== "free" ? owner.planOverride : null;
+  if (!override) {
+    const { dropStaleStripeLink } = await import("@/lib/billing");
+    await dropStaleStripeLink(userId);
+  }
   const row = await subscriptionRow(userId);
   const compPlan = row?.compPlan && isPlanId(row.compPlan) ? row.compPlan : null;
   const stripePlan = row?.stripePlan && isPlanId(row.stripePlan) ? row.stripePlan : "free";
-  const plan = entitledPlan({ compPlan, stripePlan, status: row?.status ?? "none" });
+  const resolved = planWithOverride({ override, compPlan, stripePlan, status: row?.status ?? "none" });
   return {
-    plan,
+    plan: resolved.plan,
+    legitimate: resolved.legitimate,
+    override: resolved.override,
     status: row?.status ?? "none",
     compPlan,
-    limit: cardLimit(plan),
+    limit: cardLimit(resolved.plan),
     cancelAtPeriodEnd: Boolean(row?.cancelAtPeriodEnd),
     currentPeriodEnd: row?.currentPeriodEnd ?? null,
     stripeCustomerId: row?.stripeCustomerId ?? null,
@@ -97,6 +109,34 @@ async function mirrorDefault(userId: string, card: CardRow): Promise<void> {
     bytes: image.bytes,
     updatedAt: image.updatedAt,
   }).onDuplicateKeyUpdate({ set: { mime: image.mime, bytes: image.bytes, updatedAt: image.updatedAt } });
+}
+
+export function personaLabel(card: CardRow, username: string): string {
+  return card.label.trim() || displayNameOf({ ...card, username });
+}
+
+/** Deletes newest non-default personas until `allowance` remain. The default card is never deleted. */
+export async function deletePersonasBeyond(userId: string, allowance: number, username: string): Promise<{ id: string; name: string }[]> {
+  const rows = await listCards(userId);
+  const doomed = personasToDelete(
+    rows.map((card) => ({
+      id: card.id,
+      name: personaLabel(card, username),
+      isDefault: card.isDefault,
+      createdAt: card.createdAt,
+    })),
+    allowance,
+  );
+  if (!doomed.length) return [];
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    for (const persona of doomed) {
+      await tx.delete(analyticsEvents).where(eq(analyticsEvents.cardId, persona.id));
+      await tx.delete(cardImages).where(eq(cardImages.cardId, persona.id));
+      await tx.delete(cards).where(and(eq(cards.id, persona.id), eq(cards.userId, userId), eq(cards.isDefault, false)));
+    }
+  });
+  return doomed.map((persona) => ({ id: persona.id, name: persona.name }));
 }
 
 export async function reconcileUserCards(userId: string): Promise<void> {

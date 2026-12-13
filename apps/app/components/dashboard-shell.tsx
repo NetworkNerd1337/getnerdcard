@@ -16,8 +16,8 @@ export type ShellUser = {
 };
 
 const items = [
+  ["/dashboard", "Dashboard"],
   ["/dashboard/profile", "Profile settings"],
-  ["/dashboard", "My cards"],
   ["/dashboard/billing", "Plans & billing"],
   ["/dashboard/share", "Share & QR code"],
   ["/dashboard/analytics", "Analytics"],
@@ -132,21 +132,13 @@ export function DashboardShell({ user, children }: { user: ShellUser; children: 
           </span>
           Menu
         </button>
-        <img src={user.avatarUrl} alt="" width={44} height={44} className="hidden h-11 w-11 shrink-0 rounded-full border border-nc-line object-cover min-[960px]:block" />
-        <button
-          type="button"
-          className="shrink-0 rounded-full border border-nc-line min-[960px]:hidden"
-          aria-expanded={open}
-          aria-controls="account-pane"
-          aria-label="Open account menu"
-          onClick={() => setOpen(true)}
-        >
-          <img src={user.avatarUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-full object-cover" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-lg font-semibold">{user.name}</p>
-          <p className="truncate text-xs text-nc-muted">@{user.username} · {user.plan}</p>
-        </div>
+        <Link href="/dashboard" className="flex min-w-0 flex-1 items-center gap-2 rounded-xl" aria-label="Dashboard">
+          <img src={user.avatarUrl} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full border border-nc-line object-cover" />
+          <span className="min-w-0">
+            <span className="block truncate font-display text-lg font-semibold">{user.name}</span>
+            <span className="block truncate text-xs text-nc-muted">@{user.username} · {user.plan}</span>
+          </span>
+        </Link>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ThemeToggle className="hidden sm:inline-flex" />
           <Link className="btn btn-primary whitespace-nowrap px-3 sm:px-4" href={`/${user.username}`}>View card</Link>
