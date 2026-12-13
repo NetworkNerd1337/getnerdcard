@@ -48,12 +48,12 @@ export default function HomePage() {
 
         <section id="pricing" className="mx-auto max-w-6xl px-4 py-12">
           <h2 className="font-display text-3xl font-semibold">Plans</h2>
-          <p className="mt-2 max-w-2xl text-nc-muted">One card is free. Pro and Pro Ultra add more personas. The amount you pay is the Stripe price, shown again before you confirm.</p>
+          <p className="mt-2 max-w-2xl text-nc-muted">One card is free. Pro is $4.99/mo or $49/yr. Pro Ultra is $8.99/mo or $89/yr.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             {[
               ["Free", "1 card", "Your public page, QR code, and vCard."],
-              ["Pro", "Up to 5 cards", "Extra personas for the other hats you wear."],
-              ["Pro Ultra", "Up to 10 cards", "A full set of cards under one username. $8.99/month or $89/year if Stripe has not loaded a different price."],
+              ["Pro", "Up to 5 cards", "$4.99/mo or $49/yr."],
+              ["Pro Ultra", "Up to 10 cards", "$8.99/mo or $89/yr."],
             ].map(([name, limit, copy]) => (
               <article key={name} className="panel p-5">
                 <h3 className="font-display text-2xl text-nc-cyan">{name}</h3>

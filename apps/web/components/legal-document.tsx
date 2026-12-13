@@ -1,4 +1,4 @@
-import { legalPages, type LegalPage } from "../../../packages/brand/legal";
+import { legalPages, type LegalPage } from "@/lib/legal";
 
 export function LegalDocument({ page }: { page: LegalPage }) {
   return (

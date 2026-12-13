@@ -19,7 +19,7 @@ Both apps use Node.js 22, npm, output directory `.next`, and the build script `b
 | Start | `next start` (Hostinger's Next.js preset) | `next start` (Hostinger's Next.js preset) |
 | Entry file | ignored for Next.js | ignored for Next.js |
 
-`npm install` inside `apps/web` or `apps/app` works with only that folder present. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
+`npm install` inside `apps/web` or `apps/app` works with only that folder present. Neither app may import a file outside its own directory: Hostinger's root is that folder, so `packages/` is not there. Shared legal text is copied to `apps/app/lib/legal.ts` and `apps/web/lib/legal.ts`. `npm run version:check` fails if either copy drifts from `packages/brand/legal.ts`. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
 
 Local CI uses the workspace from the repository root (`npm ci`). That is a different command from Hostinger's per-app install. Both are supported.
 

@@ -2,7 +2,7 @@
 
 **Template. Have a lawyer review this before you rely on it.** This banner is not rendered on getnerdcard.com or app.getnerdcard.com.
 
-The public pages are the Privacy Policy, Terms of Service, Cookie notice, and Acceptable Use text in `packages/brand/legal.ts`. Both sites render that module. Change `SUPPORT_EMAIL` there to replace `support@getnerdcard.com` everywhere those pages mention it.
+The public pages are the Privacy Policy, Terms of Service, Cookie notice, and Acceptable Use text in `packages/brand/legal.ts`, copied to `apps/app/lib/legal.ts` and `apps/web/lib/legal.ts`. Both sites render their own copy. `npm run version:check` fails if a copy drifts. Change `SUPPORT_EMAIL` there to replace `support@getnerdcard.com` everywhere those pages mention it.
 
 Effective date on the public pages: December 12, 2026. Sign-up stores terms version `2026-12-12`.
 

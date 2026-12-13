@@ -14,6 +14,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 - **Fixed:** One-time codes and backup codes use `crypto.randomInt` so the draw is uniform. Startup logs no longer include tokens, links, or account names.
 - **Fixed:** Migrations and bootstrap run from Next.js `instrumentation.ts` because Hostinger starts `next start` directly. Unknown public usernames return 404. Database failures log a code only.
 - **Fixed:** Migrations and bootstrap are compiled into the server bundle. Hostinger does not ship `scripts/` or files copied in after the webpack build, so startup no longer reads those paths.
+- **Fixed:** Each app carries its own copy of the legal text. Hostinger builds `apps/app` and `apps/web` with only that folder present, so imports of `packages/brand` failed.
 - **Added:** Freemium cards. Free includes 1 persona, Pro up to 5, Pro Ultra up to 10. Stripe Payment Element checkout, Customer Portal, and webhooks. The public username shows the default card. Extra cards pause instead of being deleted when a plan ends. Privacy, terms, cookies, and acceptable use are on both sites.
 
 ## 0.1.0 - 2026-12-12
