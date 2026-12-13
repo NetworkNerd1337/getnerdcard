@@ -13,7 +13,7 @@ export async function issueToken(input: {
 }): Promise<string> {
   const raw = randomToken();
   const secret = await getAuthSecret();
-  const db = getDb();
+  const db = (await getDb());
   await db
     .update(emailTokens)
     .set({ usedAt: sql`UTC_TIMESTAMP(3)` })
@@ -34,7 +34,7 @@ export async function consumeToken(raw: string, purpose: string): Promise<{ user
   if (!raw || raw.length < 20) return null;
   const secret = await getAuthSecret();
   const hash = tokenHash(secret, raw);
-  const db = getDb();
+  const db = (await getDb());
   const [row] = await db
     .select()
     .from(emailTokens)

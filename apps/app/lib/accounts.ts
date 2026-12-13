@@ -4,17 +4,17 @@ import { reservedUsernames, users, type UserRow } from "@/lib/schema";
 import { validateUsernameFormat } from "@/lib/username";
 
 export async function findUserByEmail(email: string): Promise<UserRow | null> {
-  const [row] = await getDb().select().from(users).where(eq(users.email, email)).limit(1);
+  const [row] = await (await getDb()).select().from(users).where(eq(users.email, email)).limit(1);
   return row ?? null;
 }
 
 export async function findUserByUsername(username: string): Promise<UserRow | null> {
-  const [row] = await getDb().select().from(users).where(eq(users.username, username)).limit(1);
+  const [row] = await (await getDb()).select().from(users).where(eq(users.username, username)).limit(1);
   return row ?? null;
 }
 
 export async function findUserById(id: string): Promise<UserRow | null> {
-  const [row] = await getDb().select().from(users).where(eq(users.id, id)).limit(1);
+  const [row] = await (await getDb()).select().from(users).where(eq(users.id, id)).limit(1);
   return row ?? null;
 }
 
@@ -22,7 +22,7 @@ export async function countActiveAdmins(exceptId?: string): Promise<number> {
   const where = exceptId
     ? and(eq(users.role, "admin"), eq(users.status, "active"), ne(users.id, exceptId))
     : and(eq(users.role, "admin"), eq(users.status, "active"));
-  const [row] = await getDb().select({ n: sql<number>`count(*)` }).from(users).where(where);
+  const [row] = await (await getDb()).select({ n: sql<number>`count(*)` }).from(users).where(where);
   return Number(row?.n ?? 0);
 }
 
@@ -31,7 +31,7 @@ export async function usernameAvailable(name: string, exceptUserId?: string): Pr
 > {
   const format = validateUsernameFormat(name);
   if (!format.ok) return format;
-  const [reserved] = await getDb()
+  const [reserved] = await (await getDb())
     .select({ name: reservedUsernames.name })
     .from(reservedUsernames)
     .where(eq(reservedUsernames.name, format.value))

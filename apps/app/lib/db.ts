@@ -36,7 +36,13 @@ export function dbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): DbConfig 
 let pool: Pool | undefined;
 let database: Database | undefined;
 
-export function getPool(): Pool {
+async function ensureReady(): Promise<void> {
+  const { ensureStartup } = await import("@/lib/startup-node");
+  await ensureStartup();
+}
+
+export async function getPool(): Promise<Pool> {
+  await ensureReady();
   if (!pool) {
     const cfg = dbConfigFromEnv();
     if (!cfg) {
@@ -55,7 +61,8 @@ export function getPool(): Pool {
   return pool;
 }
 
-export function getDb(): Database {
-  if (!database) database = drizzle(getPool(), { schema, mode: "default" });
+export async function getDb(): Promise<Database> {
+  await ensureReady();
+  if (!database) database = drizzle(await getPool(), { schema, mode: "default" });
   return database;
 }

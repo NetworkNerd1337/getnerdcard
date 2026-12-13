@@ -18,7 +18,7 @@ export async function createSession(userId: string, meta: { ip: string; userAgen
   const token = randomToken();
   const secret = await getAuthSecret();
   const id = crypto.randomUUID();
-  await getDb().insert(sessions).values({
+  await (await getDb()).insert(sessions).values({
     id,
     userId,
     tokenHash: tokenHash(secret, token),
@@ -44,7 +44,7 @@ export async function getSession(): Promise<SessionContext | null> {
   if (!token) return null;
   const secret = await getAuthSecret();
   const hash = tokenHash(secret, token);
-  const db = getDb();
+  const db = (await getDb());
   const [row] = await db
     .select({ session: sessions, user: users })
     .from(sessions)
@@ -60,11 +60,11 @@ export async function getSession(): Promise<SessionContext | null> {
 }
 
 export async function revokeSession(sessionId: string): Promise<void> {
-  await getDb().update(sessions).set({ revokedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(sessions.id, sessionId));
+  await (await getDb()).update(sessions).set({ revokedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(sessions.id, sessionId));
 }
 
 export async function revokeAllSessions(userId: string, exceptId?: string): Promise<void> {
-  const db = getDb();
+  const db = (await getDb());
   if (exceptId) {
     await db
       .update(sessions)
@@ -79,7 +79,7 @@ export async function revokeAllSessions(userId: string, exceptId?: string): Prom
 }
 
 export async function listSessions(userId: string): Promise<SessionRow[]> {
-  return getDb()
+  return (await getDb())
     .select()
     .from(sessions)
     .where(and(eq(sessions.userId, userId), active))

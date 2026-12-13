@@ -10,7 +10,7 @@ export async function currentLoginChallenge(): Promise<"email" | "totp" | null> 
   const token = (await cookies()).get(MFA_COOKIE)?.value;
   if (!token) return null;
   const secret = await getAuthSecret();
-  const [row] = await getDb()
+  const [row] = await (await getDb())
     .select({ method: users.mfaMethod, required: users.mfaRequired })
     .from(loginChallenges)
     .innerJoin(users, eq(users.id, loginChallenges.userId))

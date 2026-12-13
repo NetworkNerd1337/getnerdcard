@@ -17,7 +17,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     filters.push(or(like(users.email, term), like(users.username, term), like(users.displayName, term)));
   }
   const where = filters.length ? and(...filters) : undefined;
-  const rows = await getDb().select().from(users).where(where).orderBy(sql`${users.createdAt} DESC`).limit(20).offset((page - 1) * 20);
+  const rows = await (await getDb()).select().from(users).where(where).orderBy(sql`${users.createdAt} DESC`).limit(20).offset((page - 1) * 20);
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -19,7 +19,7 @@ export async function GET(_request: Request, context: { params: Promise<{ userna
     const file = await readFile(join(process.cwd(), "public/brand/nc-monogram.webp"));
     return new Response(file, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=300" } });
   }
-  const [image] = await getDb().select().from(profileImages).where(eq(profileImages.userId, user.id)).limit(1);
+  const [image] = await (await getDb()).select().from(profileImages).where(eq(profileImages.userId, user.id)).limit(1);
   if (!image) {
     const file = await readFile(join(process.cwd(), "public/brand/nc-monogram.webp"));
     return new Response(file, { headers: { "Content-Type": "image/webp" } });

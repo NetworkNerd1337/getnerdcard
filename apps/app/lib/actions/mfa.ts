@@ -34,14 +34,14 @@ export async function enableEmailMfaAction(_prev: ActionState, formData: FormDat
     const step = user.totpSecretEnc ? totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey)) : null;
     if (step === null) return { error: "Enter a current authenticator code to switch." };
   }
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     mfaMethod: "email",
     totpSecretEnc: null,
     totpPendingEnc: null,
     totpLastStep: null,
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, user.id));
-  await getDb().delete(backupCodes).where(eq(backupCodes.userId, user.id));
+  await (await getDb()).delete(backupCodes).where(eq(backupCodes.userId, user.id));
   const meta = await requestMeta();
   await audit({ action: "mfa_enabled", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { method: "email" } });
   await notify(user, "NerdCard email codes are on", ["Email sign-in codes are now required after your password."]);
@@ -57,7 +57,7 @@ export async function startTotpAction(_prev: ActionState, formData: FormData): P
   }
   const created = createTotp(check.session.user.email);
   const dataKey = await getDataKey();
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     totpPendingEnc: encryptString(created.base32, dataKey),
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, check.session.user.id));
@@ -76,7 +76,7 @@ export async function confirmTotpAction(_prev: ActionState, formData: FormData):
   const step = totpStep(String(formData.get("code") || ""), secret);
   if (step === null) return { error: "That authenticator code is incorrect." };
   const codes = generateBackupCodes();
-  const db = getDb();
+  const db = (await getDb());
   await db.update(users).set({
     mfaMethod: "totp",
     totpSecretEnc: user.totpPendingEnc,
@@ -108,14 +108,14 @@ export async function disableMfaAction(_prev: ActionState, formData: FormData): 
     const step = user.totpSecretEnc ? totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey)) : null;
     if (step === null) return { error: "Enter a current authenticator code." };
   }
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     mfaMethod: null,
     totpSecretEnc: null,
     totpPendingEnc: null,
     totpLastStep: null,
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, user.id));
-  await getDb().delete(backupCodes).where(eq(backupCodes.userId, user.id));
+  await (await getDb()).delete(backupCodes).where(eq(backupCodes.userId, user.id));
   await revokeAllSessions(user.id, check.session.session.id);
   const meta = await requestMeta();
   await audit({ action: "mfa_disabled", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
@@ -133,7 +133,7 @@ export async function regenerateBackupCodesAction(_prev: ActionState, formData: 
   const step = totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey));
   if (step === null) return { error: "Enter a current authenticator code." };
   const codes = generateBackupCodes();
-  const db = getDb();
+  const db = (await getDb());
   await db.delete(backupCodes).where(eq(backupCodes.userId, user.id));
   await db.insert(backupCodes).values(codes.map((code) => ({
     id: crypto.randomUUID(),

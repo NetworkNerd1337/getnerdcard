@@ -7,9 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node scripts/prepare.mjs && next dev --webpack -p 3001",
-    "build": "next build --webpack && node scripts/copy-runtime.mjs",
-    "start": "node scripts/prepare.mjs && next start",
+    "dev": "node --import tsx scripts/prepare.mjs && next dev --webpack -p 3001",
+    "build": "next build --webpack",
+    "start": "node --import tsx scripts/prepare.mjs && next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --import tsx --test --test-reporter spec tests/*.test.ts",

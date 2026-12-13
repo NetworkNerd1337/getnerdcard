@@ -25,9 +25,9 @@ Local CI uses the workspace from the repository root (`npm ci`). That is a diffe
 
 ## Migrations
 
-Hostinger's Next.js preset starts the server with `next start` and does not run the `package.json` `start` script. `apps/app/instrumentation.ts` `register()` therefore runs migrations and bootstrap inside the Node.js server process, once per process, before the server accepts requests. A MySQL `GET_LOCK('nerdcard_startup')` advisory lock keeps concurrent workers from applying the same migration together. Applied files are recorded in `schema_migrations`. Running startup again is safe.
+Hostinger's Next.js preset starts the server with `next start` and ships the webpack output under `.next` plus `node_modules`. It does not ship `scripts/`, `migrations/`, or `data/`, and it does not run the `package.json` `start` script. Migrations and bootstrap are compiled into the server bundle (`lib/startup-node.ts`, with the SQL embedded from `migrations/*.sql`). `instrumentation.ts` calls that module on the Node.js runtime. `getDb()` and `getPool()` also await the same memoized startup, so the first query still migrates if instrumentation did not. A MySQL `GET_LOCK('nerdcard_startup')` advisory lock keeps concurrent workers from applying the same migration together. Applied ids are recorded in `schema_migrations`. Running startup again is safe. `register()` logs a failure and does not throw.
 
-`scripts/prepare.mjs` still runs that same startup for `npm run dev` and `npm start` on a machine where you control the command. Production does not depend on it.
+`scripts/prepare.mjs` runs that same module for local `npm run dev` and `npm start` (via `tsx`). Production does not depend on it.
 
 The startup path creates the admin and assistant bootstrap accounts when their env vars are set. A successful boot logs `startup complete`. It does not log recipients, tokens, or links.
 

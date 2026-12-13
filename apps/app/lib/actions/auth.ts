@@ -25,7 +25,7 @@ import { usernameMessage } from "@/lib/username";
 
 async function finishLogin(userId: string, meta: { ip: string; userAgent: string }, next: string): Promise<never> {
   await createSession(userId, meta);
-  const [dbUser] = await getDb().select().from(users).where(eq(users.id, userId)).limit(1);
+  const [dbUser] = await (await getDb()).select().from(users).where(eq(users.id, userId)).limit(1);
   if (dbUser) {
     await audit({ action: "login_success", userId, ip: meta.ip, userAgent: meta.userAgent });
     await notify(dbUser, "New sign-in to NerdCard", signInNotice(meta));
@@ -64,7 +64,7 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
 
   const method = user.mfaMethod === "totp" || user.mfaMethod === "email" ? user.mfaMethod : user.mfaRequired ? "email" : null;
   if (user.mfaRequired && user.mfaMethod !== "email") {
-    await getDb().update(users).set({ mfaMethod: "email", updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
+    await (await getDb()).update(users).set({ mfaMethod: "email", updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
   }
   if (!method && !user.mfaRequired) {
     await finishLogin(user.id, meta, next);
@@ -82,7 +82,7 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
       text: `Your sign-in code is ${code}. It expires in ${MFA_MINUTES} minutes.`,
     });
   }
-  const db = getDb();
+  const db = (await getDb());
   await db.delete(loginChallenges).where(eq(loginChallenges.userId, user.id));
   await db.insert(loginChallenges).values({
     id: crypto.randomUUID(),
@@ -114,7 +114,7 @@ export async function mfaAction(_prev: ActionState, formData: FormData): Promise
   const raw = jar.get(MFA_COOKIE)?.value;
   if (!raw) return { error: "That sign-in challenge expired. Start again." };
   const secret = await getAuthSecret();
-  const db = getDb();
+  const db = (await getDb());
   const [row] = await db
     .select({ challenge: loginChallenges, user: users })
     .from(loginChallenges)
@@ -174,7 +174,7 @@ export async function resendMfaAction(): Promise<ActionState> {
   const raw = jar.get(MFA_COOKIE)?.value;
   if (!raw) return { error: "Start the sign-in again." };
   const secret = await getAuthSecret();
-  const db = getDb();
+  const db = (await getDb());
   const [row] = await db
     .select({ challenge: loginChallenges, user: users })
     .from(loginChallenges)
@@ -231,7 +231,7 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   if (!username.ok) return { error: usernameMessage(username.reason) };
   try {
     const id = crypto.randomUUID();
-    await getDb().insert(users).values({
+    await (await getDb()).insert(users).values({
       id,
       email,
       username: username.value,
@@ -287,7 +287,7 @@ export async function verifyEmailAction(_prev: ActionState, formData: FormData):
   if (blocked) return { error: blocked };
   const consumed = await consumeToken(String(formData.get("token") || ""), "email_verify");
   if (!consumed) return { error: "That confirmation link is invalid or expired." };
-  await getDb().update(users).set({ emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, consumed.userId));
+  await (await getDb()).update(users).set({ emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, consumed.userId));
   await audit({ action: "email_verified", userId: consumed.userId });
   return { ok: "Email confirmed. You can sign in." };
 }
@@ -325,13 +325,13 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
   const consumed = await consumeToken(token, "password_reset");
   if (!consumed) return { error: "That reset link is invalid or expired." };
   const meta = await requestMeta();
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     passwordHash: await hashPassword(password),
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, consumed.userId));
   const { revokeAllSessions } = await import("@/lib/session");
   await revokeAllSessions(consumed.userId);
-  const [user] = await getDb().select().from(users).where(eq(users.id, consumed.userId)).limit(1);
+  const [user] = await (await getDb()).select().from(users).where(eq(users.id, consumed.userId)).limit(1);
   if (user) await notify(user, "Your NerdCard password changed", ["Your password was just set. If this was not you, contact support."]);
   await audit({ action: "password_reset_complete", userId: consumed.userId, ip: meta.ip, userAgent: meta.userAgent });
   return { ok: "Password saved. You can sign in." };

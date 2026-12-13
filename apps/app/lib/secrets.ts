@@ -36,7 +36,7 @@ export async function loadSecret(queryable: Queryable, name: string, envValue: s
 async function cached(name: "AUTH_SECRET" | "DATA_ENCRYPTION_KEY"): Promise<string> {
   const hit = cache.get(name);
   if (hit) return hit;
-  const value = await loadSecret(getPool(), name, process.env[name]);
+  const value = await loadSecret((await getPool()), name, process.env[name]);
   cache.set(name, value);
   return value;
 }
