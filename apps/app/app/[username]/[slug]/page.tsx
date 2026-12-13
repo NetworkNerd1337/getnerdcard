@@ -6,11 +6,18 @@ import { recordEvent } from "@/lib/analytics";
 import { logDbError } from "@/lib/db-error";
 import { isPrefetch, visitorHash } from "@/lib/http";
 import { resolvePublic } from "@/lib/public-card";
+import { cardMetadata } from "@/lib/card-meta";
 import { getAuthSecret } from "@/lib/secrets";
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string; slug: string }> }): Promise<Metadata> {
   const { username, slug } = await params;
-  return { title: `${username} · ${slug}`, description: `${username} on NerdCard` };
+  try {
+    const resolved = await resolvePublic(username, slug);
+    if (resolved) return cardMetadata(resolved.view);
+  } catch (error) {
+    logDbError("public-card", error);
+  }
+  return { title: "Card", robots: { index: false, follow: false } };
 }
 
 export default async function PersonaPage({ params }: { params: Promise<{ username: string; slug: string }> }) {
