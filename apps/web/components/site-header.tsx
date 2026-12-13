@@ -7,8 +7,8 @@ import { LOGIN_URL, SIGNUP_URL } from "@/lib/site";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const links = [
-  { href: "/features", label: "Features" },
-  { href: "/pricing", label: "Pricing" },
+  { href: "/features", label: "Card features" },
+  { href: "/pricing", label: "Plans and pricing" },
   { href: "/#how", label: "How it works" },
   { href: "/#faq", label: "FAQ" },
 ];
@@ -27,7 +27,7 @@ export function SiteHeader() {
     <header className="app-bar sticky top-0 z-30 border-b border-nc-line bg-nc-bg py-3">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
         <Link href="/" className="flex min-w-0 items-center gap-2 font-display text-xl font-semibold tracking-tight">
-          <Image src="/brand/icon.webp" alt="" width={36} height={36} className="h-9 w-9 shrink-0" />
+          <Image src="/brand/icon.webp" alt="" width={36} height={36} sizes="36px" className="h-9 w-9 shrink-0" />
           <span className="whitespace-nowrap">Nerd<span className="text-nc-cyan">Card</span></span>
         </Link>
         <nav className="hidden items-center gap-5 text-sm text-nc-muted md:flex" aria-label="Primary">

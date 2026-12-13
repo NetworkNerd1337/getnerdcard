@@ -1,0 +1,23 @@
+# NerdCard
+
+NerdCard is a digital business card from NetworkNerd (Ryan Huff, networknerd1337). The marketing site is https://getnerdcard.com. The app is https://app.getnerdcard.com.
+
+A card is a public web page. People share it by link, QR code, or an NFC tag that opens that URL. Visitors save a vCard. They do not install an app. NerdCard does not sell NFC tags and does not have a contacts inbox.
+
+Free includes 1 card. Pro is up to 5 cards at $4.99/mo or $49/yr. Pro Ultra is up to 10 cards at $8.99/mo or $89/yr.
+
+## Pages
+- https://getnerdcard.com/
+- https://getnerdcard.com/features
+- https://getnerdcard.com/pricing
+- https://getnerdcard.com/privacy
+- https://getnerdcard.com/terms
+- https://getnerdcard.com/cookies
+- https://getnerdcard.com/acceptable-use
+
+Contact: support@getnerdcard.com
+GitHub: https://github.com/NetworkNerd1337/getnerdcard
+LinkedIn: https://www.linkedin.com/in/networknerd1337/
+X: https://x.com/networknerd1337
+Mastodon: https://mastodon.social/@networknerd1337
+Site: https://networknerd1337.com/
