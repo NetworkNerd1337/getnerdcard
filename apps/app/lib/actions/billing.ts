@@ -6,6 +6,7 @@ import { beginCheckout, portalUrl } from "@/lib/billing";
 import { assertSameOrigin } from "@/lib/http";
 import { stripeConfigured } from "@/lib/plan";
 import { getSession } from "@/lib/session";
+import { logStripeError } from "@/lib/stripe-error";
 
 async function owner() {
   const blocked = await assertSameOrigin();
@@ -29,7 +30,8 @@ export async function checkoutAction(_prev: ActionState & { clientSecret?: strin
     if ("error" in result) return { error: result.error };
     if (!result.clientSecret) return { ok: "Your plan is updating." };
     return { ok: "", clientSecret: result.clientSecret };
-  } catch {
+  } catch (error) {
+    logStripeError(error, "checkout");
     return { error: "Billing is not available yet." };
   }
 }
@@ -37,7 +39,13 @@ export async function checkoutAction(_prev: ActionState & { clientSecret?: strin
 export async function portalAction(): Promise<void> {
   const gate = await owner();
   if (!gate.session) return;
-  const url = await portalUrl(gate.session.user.id);
+  let url: string | null = null;
+  try {
+    url = await portalUrl(gate.session.user.id);
+  } catch (error) {
+    logStripeError(error, "portal");
+    redirect("/dashboard/billing?notice=Billing+is+not+available+yet");
+  }
   if (!url) redirect("/dashboard/billing?notice=Coming+soon");
   redirect(url);
 }
