@@ -7,7 +7,7 @@ export async function recordEvent(input: {
   target?: string | null;
   visitor?: string | null;
 }): Promise<void> {
-  const pool = getPool();
+  const pool = (await getPool());
   if (input.type === "view" && input.visitor) {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id FROM analytics_events
@@ -32,7 +32,7 @@ export async function statsFor(userId: string): Promise<{
   week: { views: number; saves: number; taps: number };
   recent: { type: string; target: string | null; createdAt: string }[];
 }> {
-  const pool = getPool();
+  const pool = (await getPool());
   const [all] = await pool.query<RowDataPacket[]>(
     "SELECT event_type, COUNT(*) AS n FROM analytics_events WHERE user_id = ? GROUP BY event_type",
     [userId],

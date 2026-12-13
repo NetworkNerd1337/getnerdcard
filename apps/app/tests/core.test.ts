@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import { EMBEDDED_MIGRATIONS } from "../lib/embedded-migrations";
 import { decryptString, encryptString, randomFromAlphabet, randomNumericCode, timingSafeEqualHex, tokenHash } from "../lib/crypto";
 import { logDbError } from "../lib/db-error";
 import { normalizeEmail } from "../lib/email-address";
@@ -10,6 +14,30 @@ import { createTotp, generateBackupCodes, hashBackupCode, normalizeBackupCode, t
 import { validateUsernameFormat } from "../lib/username";
 import { buildVcard } from "../lib/vcard";
 import type { PublicCard } from "../lib/profile";
+
+describe("embedded migrations", () => {
+  it("matches the SQL files byte for byte", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const dir = join(root, "migrations");
+    const files = readdirSync(dir).filter((name) => name.endsWith(".sql")).sort();
+    assert.deepEqual(
+      EMBEDDED_MIGRATIONS.map((migration) => migration.id),
+      files.map((file) => file.replace(/\.sql$/, "")),
+    );
+    for (const file of files) {
+      const id = file.replace(/\.sql$/, "");
+      const sql = readFileSync(join(dir, file), "utf8");
+      assert.equal(EMBEDDED_MIGRATIONS.find((migration) => migration.id === id)?.sql, sql);
+    }
+  });
+
+  it("does not read migration files from disk in the server module", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "startup-node.ts"), "utf8");
+    assert.equal(source.includes("readFileSync"), false);
+    assert.equal(source.includes("readdirSync"), false);
+    assert.equal(source.includes("migrations/"), false);
+  });
+});
 
 describe("email", () => {
   it("accepts the assistant mailbox and plus-addressing", () => {

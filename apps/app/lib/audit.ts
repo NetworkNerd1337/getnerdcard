@@ -10,7 +10,7 @@ export async function audit(input: {
   userAgent?: string | null;
   metadata?: Record<string, unknown> | null;
 }): Promise<void> {
-  await getDb().insert(auditEvents).values({
+  await (await getDb()).insert(auditEvents).values({
     userId: input.userId ?? null,
     actorId: input.actorId ?? null,
     action: input.action,

@@ -7,14 +7,14 @@ import type { RowDataPacket } from "mysql2";
 export const metadata = { title: "Admin overview" };
 
 export default async function AdminHome() {
-  const db = getDb();
+  const db = (await getDb());
   const [counts] = await db.select({
     users: sql<number>`count(*)`,
     admins: sql<number>`sum(role = 'admin')`,
     disabled: sql<number>`sum(status = 'disabled')`,
     mfa: sql<number>`sum(mfa_method is not null)`,
   }).from(users);
-  const [views] = await getPool().query<RowDataPacket[]>(
+  const [views] = await (await getPool()).query<RowDataPacket[]>(
     "SELECT COUNT(*) AS n FROM analytics_events WHERE event_type = 'view' AND created_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY",
   );
   return (

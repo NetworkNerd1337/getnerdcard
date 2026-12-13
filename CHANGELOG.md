@@ -13,6 +13,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 - **Changed:** Tailwind CSS and `@tailwindcss/postcss` 4.3.5. ESLint 10. TypeScript pinned at 6.0.3 because `eslint-config-next` does not accept TypeScript 7. Build tools are dependencies so a production `npm install` can still build.
 - **Fixed:** One-time codes and backup codes use `crypto.randomInt` so the draw is uniform. Startup logs no longer include tokens, links, or account names.
 - **Fixed:** Migrations and bootstrap run from Next.js `instrumentation.ts` because Hostinger starts `next start` directly. Unknown public usernames return 404. Database failures log a code only.
+- **Fixed:** Migrations and bootstrap are compiled into the server bundle. Hostinger does not ship `scripts/` or files copied in after the webpack build, so startup no longer reads those paths.
 
 ## 0.1.0 - 2026-12-12
 

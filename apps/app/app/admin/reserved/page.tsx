@@ -7,7 +7,7 @@ import { reservedUsernames } from "@/lib/schema";
 export const metadata = { title: "Reserved names" };
 
 export default async function ReservedPage() {
-  const rows = await getDb().select().from(reservedUsernames).orderBy(asc(reservedUsernames.name));
+  const rows = await (await getDb()).select().from(reservedUsernames).orderBy(asc(reservedUsernames.name));
   return (
     <div>
       <h1 className="font-display text-3xl font-semibold">Reserved usernames</h1>

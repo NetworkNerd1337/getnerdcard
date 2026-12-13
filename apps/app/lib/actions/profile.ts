@@ -91,7 +91,7 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
   };
   const accent = String(formData.get("accent") || "cyan");
   const meta = await requestMeta();
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     username: username.value,
     firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
     lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
@@ -134,7 +134,7 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = imageKind(bytes);
   if (!mime) return { error: "Use a JPEG, PNG, or WebP under 2 MB." };
-  const db = getDb();
+  const db = (await getDb());
   const now = sql`UTC_TIMESTAMP(3)`;
   await db.insert(profileImages).values({
     userId: gate.session.user.id,
@@ -149,8 +149,8 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
 export async function removeAvatarAction(): Promise<void> {
   const gate = await authed();
   if (!gate.session) return;
-  await getDb().delete(profileImages).where(eq(profileImages.userId, gate.session.user.id));
-  await getDb().update(users).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, gate.session.user.id));
+  await (await getDb()).delete(profileImages).where(eq(profileImages.userId, gate.session.user.id));
+  await (await getDb()).update(users).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, gate.session.user.id));
   redirect("/dashboard/profile?notice=Photo+removed");
 }
 
@@ -165,7 +165,7 @@ export async function changePasswordAction(_prev: ActionState, formData: FormDat
   const assessment = assessPassword(password, { username: user.username, email: user.email });
   if (!assessment.ok) return { error: assessment.reasons[0] };
   if (password !== confirm) return { error: "Those passwords don't match." };
-  await getDb().update(users).set({ passwordHash: await hashPassword(password), updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
+  await (await getDb()).update(users).set({ passwordHash: await hashPassword(password), updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
   await revokeAllSessions(user.id, gate.session.session.id);
   await notify(user, "Your NerdCard password changed", ["Your password was just changed. If this was not you, reset it immediately."]);
   const meta = await requestMeta();
@@ -181,9 +181,9 @@ export async function changeEmailAction(_prev: ActionState, formData: FormData):
   if (!email) return { error: "Enter a valid email address." };
   if (email === user.email) return { error: "That is already your email." };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
-  const taken = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  const taken = await (await getDb()).select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (taken.length) return { ok: "Check the new inbox for a confirmation link." };
-  await getDb().update(users).set({ pendingEmail: email, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
+  await (await getDb()).update(users).set({ pendingEmail: email, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
   const raw = await issueToken({ userId: user.id, purpose: "email_change", hours: VERIFY_HOURS, payload: email });
   const link = `${(process.env.APP_URL || "http://127.0.0.1:3001").replace(/\/$/, "")}/dashboard/profile?emailToken=${encodeURIComponent(raw)}`;
   await sendMail({
@@ -207,7 +207,7 @@ export async function confirmEmailChangeAction(formData: FormData): Promise<void
   const email = normalizeEmail(consumed.payload || "");
   if (!email) redirect("/dashboard/profile?notice=Link+invalid+or+expired");
   const previous = gate.session.user.email;
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     email,
     pendingEmail: null,
     emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
@@ -230,7 +230,7 @@ export async function deleteAccountAction(_prev: ActionState, formData: FormData
   }
   const meta = await requestMeta();
   await audit({ action: "account_deleted", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
-  await getDb().delete(users).where(eq(users.id, user.id));
+  await (await getDb()).delete(users).where(eq(users.id, user.id));
   const { clearSessionCookie } = await import("@/lib/session");
   await clearSessionCookie();
   redirect("/?notice=Account+deleted");

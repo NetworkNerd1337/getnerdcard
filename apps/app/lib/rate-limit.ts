@@ -26,13 +26,13 @@ function ms(value: string | Date | null): number {
 }
 
 export async function isLocked(key: string): Promise<boolean> {
-  const [rows] = await getPool().query<Bucket[]>("SELECT hits, window_start, locked_until FROM rate_limits WHERE bucket_key = ?", [key]);
+  const [rows] = await (await getPool()).query<Bucket[]>("SELECT hits, window_start, locked_until FROM rate_limits WHERE bucket_key = ?", [key]);
   return ms(rows[0]?.locked_until ?? null) > Date.now();
 }
 
 export async function rateLimit(key: string, kind: RateKind): Promise<{ ok: true } | { ok: false; message: string }> {
   const rule = RULES[kind];
-  const pool = getPool();
+  const pool = (await getPool());
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -75,5 +75,5 @@ export async function rateLimit(key: string, kind: RateKind): Promise<{ ok: true
 }
 
 export async function clearRateLimit(key: string): Promise<void> {
-  await getPool().query("DELETE FROM rate_limits WHERE bucket_key = ?", [key]);
+  await (await getPool()).query("DELETE FROM rate_limits WHERE bucket_key = ?", [key]);
 }

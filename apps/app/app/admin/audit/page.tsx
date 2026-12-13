@@ -6,7 +6,7 @@ export const metadata = { title: "Audit log" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ action?: string }> }) {
   const action = (await searchParams).action || "";
-  const rows = await getDb()
+  const rows = await (await getDb())
     .select()
     .from(auditEvents)
     .where(action ? eq(auditEvents.action, action) : undefined)

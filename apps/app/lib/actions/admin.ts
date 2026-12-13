@@ -35,7 +35,7 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
   if (!isRole(role)) return { error: "Choose a valid role." };
   const id = crypto.randomUUID();
   const meta = await requestMeta();
-  await getDb().insert(users).values({
+  await (await getDb()).insert(users).values({
     id,
     email,
     emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
@@ -82,7 +82,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     return { error: "The directory needs at least one active admin." };
   }
   const meta = await requestMeta();
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     email,
     emailVerifiedAt: email === target.email ? target.emailVerifiedAt : sql`UTC_TIMESTAMP(3)`,
     username: username.value,
@@ -123,7 +123,7 @@ export async function disableUserAction(formData: FormData): Promise<void> {
   if (target.role === "admin" && target.status === "active" && next === "disabled" && (await countActiveAdmins(target.id)) < 1) {
     redirect(`/admin/users/${id}?notice=Keep+one+active+admin`);
   }
-  await getDb().update(users).set({ status: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
+  await (await getDb()).update(users).set({ status: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   if (next === "disabled") await revokeAllSessions(id);
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { status: next } });
@@ -134,7 +134,7 @@ export async function forceResetAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") || "");
   const { error, session, target } = await loadTarget(id);
   if (error || !session || !target) redirect("/admin/users");
-  await getDb().update(users).set({ passwordHash: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
+  await (await getDb()).update(users).set({ passwordHash: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   await revokeAllSessions(id);
   const raw = await issueToken({ userId: id, purpose: "password_reset", hours: INVITE_HOURS });
   await sendMail({
@@ -152,14 +152,14 @@ export async function clearMfaAction(formData: FormData): Promise<void> {
   const { error, session, target } = await loadTarget(id);
   if (error || !session || !target) redirect("/admin/users");
   if (target.mfaRequired) redirect(`/admin/users/${id}?notice=Email+MFA+is+required`);
-  await getDb().update(users).set({
+  await (await getDb()).update(users).set({
     mfaMethod: null,
     totpSecretEnc: null,
     totpPendingEnc: null,
     totpLastStep: null,
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, id));
-  await getDb().delete(backupCodes).where(eq(backupCodes.userId, id));
+  await (await getDb()).delete(backupCodes).where(eq(backupCodes.userId, id));
   await revokeAllSessions(id);
   const meta = await requestMeta();
   await audit({ action: "admin_mfa_reset", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent });
@@ -170,7 +170,7 @@ export async function verifyUserAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") || "");
   const { session, target } = await loadTarget(id);
   if (!session || !target) redirect("/admin/users");
-  await getDb().update(users).set({ emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
+  await (await getDb()).update(users).set({ emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { emailVerified: true } });
   redirect(`/admin/users/${id}?notice=Email+marked+verified`);
@@ -199,7 +199,7 @@ export async function deleteUserAction(_prev: ActionState, formData: FormData): 
   }
   const meta = await requestMeta();
   await audit({ action: "admin_user_delete", userId: id, actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { username: target.username } });
-  await getDb().delete(users).where(eq(users.id, id));
+  await (await getDb()).delete(users).where(eq(users.id, id));
   redirect("/admin/users?notice=User+deleted");
 }
 
@@ -212,7 +212,7 @@ export async function addReservedAction(_prev: ActionState, formData: FormData):
   if (!/^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(name) || name.includes("--")) {
     return { error: "That name is not a valid username." };
   }
-  await getDb().insert(reservedUsernames).values({
+  await (await getDb()).insert(reservedUsernames).values({
     name,
     reason: String(formData.get("reason") || "Reserved by an admin").slice(0, 255),
     isSystem: 0,
@@ -226,8 +226,8 @@ export async function removeReservedAction(formData: FormData): Promise<void> {
   const gate = await admin();
   if (!gate.session) return;
   const name = String(formData.get("name") || "");
-  const [row] = await getDb().select().from(reservedUsernames).where(eq(reservedUsernames.name, name)).limit(1);
+  const [row] = await (await getDb()).select().from(reservedUsernames).where(eq(reservedUsernames.name, name)).limit(1);
   if (!row || row.isSystem) redirect("/admin/reserved?notice=Built-in+names+stay+reserved");
-  await getDb().delete(reservedUsernames).where(eq(reservedUsernames.name, name));
+  await (await getDb()).delete(reservedUsernames).where(eq(reservedUsernames.name, name));
   redirect("/admin/reserved?notice=Name+released");
 }

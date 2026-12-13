@@ -12,7 +12,7 @@ export default async function SecurityPage() {
   const session = await getSession();
   if (!session) return null;
   const active = await listSessions(session.user.id);
-  const events = await getDb().select().from(auditEvents).where(eq(auditEvents.userId, session.user.id)).orderBy(desc(auditEvents.createdAt)).limit(20);
+  const events = await (await getDb()).select().from(auditEvents).where(eq(auditEvents.userId, session.user.id)).orderBy(desc(auditEvents.createdAt)).limit(20);
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-semibold">Security</h1>
