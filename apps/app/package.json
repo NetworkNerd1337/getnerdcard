@@ -40,6 +40,6 @@
     "@playwright/test": "1.66.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "tsx": "4.21.0"
+    "tsx": "4.23.15"
   }
 }
