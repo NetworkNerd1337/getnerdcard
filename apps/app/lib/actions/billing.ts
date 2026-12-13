@@ -1,0 +1,43 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import type { ActionState } from "@/lib/action-state";
+import { beginCheckout, portalUrl } from "@/lib/billing";
+import { assertSameOrigin } from "@/lib/http";
+import { stripeConfigured } from "@/lib/plan";
+import { getSession } from "@/lib/session";
+
+async function owner() {
+  const blocked = await assertSameOrigin();
+  if (blocked) return { error: blocked, session: null };
+  const session = await getSession();
+  if (!session) redirect("/login?next=/dashboard/billing");
+  return { error: null, session };
+}
+
+export async function checkoutAction(_prev: ActionState & { clientSecret?: string }, formData: FormData): Promise<ActionState & { clientSecret?: string }> {
+  const gate = await owner();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  if (!stripeConfigured()) return { error: "Coming soon" };
+  const plan = String(formData.get("plan") || "");
+  const interval = String(formData.get("interval") || "");
+  if ((plan !== "pro" && plan !== "ultra") || (interval !== "month" && interval !== "year")) {
+    return { error: "Choose a plan." };
+  }
+  try {
+    const result = await beginCheckout(gate.session.user, plan, interval);
+    if ("error" in result) return { error: result.error };
+    if (!result.clientSecret) return { ok: "Your plan is updating." };
+    return { ok: "", clientSecret: result.clientSecret };
+  } catch {
+    return { error: "Billing is not available yet." };
+  }
+}
+
+export async function portalAction(): Promise<void> {
+  const gate = await owner();
+  if (!gate.session) return;
+  const url = await portalUrl(gate.session.user.id);
+  if (!url) redirect("/dashboard/billing?notice=Coming+soon");
+  redirect(url);
+}

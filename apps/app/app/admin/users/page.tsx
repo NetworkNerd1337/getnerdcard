@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { and, eq, like, or, sql } from "drizzle-orm";
+import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/schema";
+import { entitledPlan, isPlanId, planCatalog } from "@/lib/plan";
+import { cards, subscriptions, users } from "@/lib/schema";
 
 export const metadata = { title: "Users" };
 
@@ -17,7 +18,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     filters.push(or(like(users.email, term), like(users.username, term), like(users.displayName, term)));
   }
   const where = filters.length ? and(...filters) : undefined;
-  const rows = await (await getDb()).select().from(users).where(where).orderBy(sql`${users.createdAt} DESC`).limit(20).offset((page - 1) * 20);
+  const db = await getDb();
+  const rows = await db.select().from(users).where(where).orderBy(sql`${users.createdAt} DESC`).limit(20).offset((page - 1) * 20);
+  const ids = rows.map((user) => user.id);
+  const subs = ids.length ? await db.select().from(subscriptions).where(inArray(subscriptions.userId, ids)) : [];
+  const counts = ids.length
+    ? await db.select({ userId: cards.userId, n: sql<number>`count(*)` }).from(cards).where(inArray(cards.userId, ids)).groupBy(cards.userId)
+    : [];
+  const catalog = planCatalog();
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -40,17 +48,28 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       </form>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead className="text-nc-muted"><tr><th className="py-2">Username</th><th>Email</th><th>Role</th><th>Status</th><th>Bootstrap</th></tr></thead>
+          <thead className="text-nc-muted"><tr><th className="py-2">Username</th><th>Email</th><th>Role</th><th>Status</th><th>Plan</th><th>Cards</th><th>Bootstrap</th></tr></thead>
           <tbody>
-            {rows.length ? rows.map((user) => (
+            {rows.length ? rows.map((user) => {
+              const sub = subs.find((row) => row.userId === user.id);
+              const entitled = entitledPlan({
+                compPlan: sub?.compPlan && isPlanId(sub.compPlan) ? sub.compPlan : null,
+                stripePlan: sub?.stripePlan && isPlanId(sub.stripePlan) ? sub.stripePlan : "free",
+                status: sub?.status ?? "none",
+              });
+              const count = Number(counts.find((row) => row.userId === user.id)?.n ?? 0);
+              return (
               <tr key={user.id} className="border-t border-nc-line">
                 <td className="py-2"><Link className="text-nc-cyan" href={`/admin/users/${user.id}`}>{user.username}</Link></td>
                 <td>{user.email}</td>
                 <td>{user.role}</td>
                 <td>{user.status}</td>
+                <td>{catalog[entitled].name}{sub?.status && sub.status !== "none" ? ` · ${sub.status}` : ""}</td>
+                <td>{count}</td>
                 <td>{user.bootstrapKind || ""}</td>
               </tr>
-            )) : <tr><td className="py-6 text-nc-muted" colSpan={5}>No users match.</td></tr>}
+              );
+            }) : <tr><td className="py-6 text-nc-muted" colSpan={7}>No users match.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,36 +1,73 @@
 import Link from "next/link";
 import { CardView } from "@/components/card-view";
+import { createCardAction, selectCardAction, setDefaultCardAction } from "@/lib/actions/cards";
 import { statsFor } from "@/lib/analytics";
-import { completeness, toPublicCard } from "@/lib/profile";
+import { accountPlan, listCards, selectedCard } from "@/lib/cards";
+import { planCatalog } from "@/lib/plan";
+import { completeness, displayNameOf, toPublicCard } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 import { appUrl } from "@/lib/time";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const session = await getSession();
   if (!session) return null;
+  const notice = (await searchParams).notice;
   const user = session.user;
-  const stats = await statsFor(user.id);
-  const card = toPublicCard({ ...user, publicProfile: true, status: "active" });
-  const score = completeness(user);
+  const [rows, current, plan] = await Promise.all([listCards(user.id), selectedCard(user), accountPlan(user.id)]);
+  const stats = await statsFor(user.id, current.id);
+  const preview = toPublicCard(user, current, true);
+  const score = completeness(current, user.email, user.username);
+  const atLimit = rows.length >= plan.limit;
+  const catalog = planCatalog();
   return (
     <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
       <section className="space-y-4">
+        {notice ? <p className="panel p-4 text-sm">{notice}</p> : null}
         <div className="panel p-5">
-          <h1 className="font-display text-2xl font-semibold">Your card</h1>
-          <p className="mt-1 break-all text-sm text-nc-cyan">{appUrl()}/{user.username}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link className="btn btn-primary" href="/dashboard/share">Copy link & QR</Link>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-nc-cyan">{catalog[plan.plan].name}</p>
+              <h1 className="font-display text-2xl font-semibold">Your cards</h1>
+            </div>
+            <p className="text-sm text-nc-muted">{rows.length} of {plan.limit}</p>
+          </div>
+          <ul className="mt-4 grid gap-2">
+            {rows.map((card) => (
+              <li key={card.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{card.label || displayNameOf({ ...card, username: user.username })}</p>
+                  <p className="truncate text-xs text-nc-muted">
+                    {card.isDefault ? `Public at ${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${card.slug}`}
+                    {card.status === "inactive" ? " · paused" : ""}
+                    {card.id === current.id ? " · editing" : ""}
+                  </p>
+                </div>
+                {card.id !== current.id ? (
+                  <form action={selectCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost">Edit</button></form>
+                ) : null}
+                {card.isDefault ? <span className="text-xs text-nc-cyan">Default</span> : (
+                  <form action={setDefaultCardAction}><input type="hidden" name="card" value={card.id} /><button className="btn btn-ghost">Set as default</button></form>
+                )}
+              </li>
+            ))}
+          </ul>
+          {atLimit ? (
+            <p className="mt-4 text-sm text-nc-muted">You are using every persona on {catalog[plan.plan].name}. Upgrade to add another.</p>
+          ) : (
+            <form action={createCardAction} className="mt-4 flex flex-wrap gap-2">
+              <input className="field max-w-xs" name="label" placeholder="Persona name" required />
+              <button className="btn btn-primary">Add card</button>
+            </form>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {atLimit ? <Link className="btn btn-primary" href="/dashboard/billing">Upgrade</Link> : null}
             <Link className="btn btn-ghost" href={`/${user.username}`}>Open public page</Link>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Views", stats.views, stats.week.views],
-            ["Saves", stats.saves, stats.week.saves],
-            ["Link taps", stats.taps, stats.week.taps],
-          ].map(([label, total, week]) => (
+          {[["Views", stats.views, stats.week.views], ["Saves", stats.saves, stats.week.saves], ["Link taps", stats.taps, stats.week.taps]].map(([label, total, week]) => (
             <article key={String(label)} className="panel p-4">
               <p className="text-sm text-nc-muted">{label}</p>
               <p className="font-display text-3xl">{total}</p>
@@ -41,27 +78,10 @@ export default async function DashboardPage() {
         <article className="panel p-5">
           <h2 className="font-semibold">Profile completeness</h2>
           <div className="mt-3 h-2 rounded-full bg-nc-bg-3"><div className="h-full rounded-full bg-nc-cyan" style={{ width: `${score}%` }} /></div>
-          <p className="mt-2 text-sm text-nc-muted">{score}% · <Link className="text-nc-cyan" href="/dashboard/profile">Finish your profile</Link></p>
-        </article>
-        <article className="panel p-5">
-          <h2 className="font-semibold">Security</h2>
-          <p className="mt-2 text-sm text-nc-muted">
-            {user.mfaMethod ? `MFA is on (${user.mfaMethod === "totp" ? "authenticator" : "email codes"}).` : "MFA is off. Turn on email codes or an authenticator."}
-          </p>
-          <Link className="btn btn-ghost mt-3" href="/dashboard/security">Security settings</Link>
-        </article>
-        <article className="panel p-5">
-          <h2 className="font-semibold">Recent activity</h2>
-          {stats.recent.length ? (
-            <ul className="mt-3 space-y-2 text-sm text-nc-muted">
-              {stats.recent.map((event, index) => (
-                <li key={`${event.createdAt}-${index}`}>{event.type}{event.target ? ` · ${event.target}` : ""} · {event.createdAt}</li>
-              ))}
-            </ul>
-          ) : <p className="mt-2 text-sm text-nc-muted">No card activity yet.</p>}
+          <p className="mt-2 text-sm text-nc-muted">{score}% · <Link className="text-nc-cyan" href="/dashboard/profile">Finish this persona</Link></p>
         </article>
       </section>
-      <section>{card ? <CardView card={card} /> : <p>Publish your profile to preview the public card.</p>}</section>
+      <section>{preview ? <CardView card={preview} /> : <p>This persona is not public yet.</p>}</section>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 export const SESSION_COOKIE = "nc_session";
+export const CARD_COOKIE = "nc_card";
 export const MFA_COOKIE = "nc_mfa";
 export const IDLE_HOURS = 12;
 export const ABSOLUTE_DAYS = 14;

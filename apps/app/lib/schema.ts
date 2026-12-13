@@ -55,6 +55,8 @@ export const users = mysqlTable(
     totpPendingEnc: text("totp_pending_enc"),
     totpLastStep: int("totp_last_step"),
     avatarUpdatedAt: ts("avatar_updated_at"),
+    termsAcceptedAt: ts("terms_accepted_at"),
+    termsVersion: varchar("terms_version", { length: 32 }),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
   },
@@ -144,6 +146,7 @@ export const analyticsEvents = mysqlTable(
   {
     id: bigint("id", { mode: "number", unsigned: true }).primaryKey().autoincrement(),
     userId: char("user_id", { length: 36 }).notNull(),
+    cardId: char("card_id", { length: 36 }),
     eventType: varchar("event_type", { length: 32 }).notNull(),
     target: varchar("target", { length: 191 }),
     visitorHash: char("visitor_hash", { length: 64 }),
@@ -164,6 +167,63 @@ export const appSecrets = mysqlTable("app_secrets", {
   createdAt: ts("created_at").notNull(),
 });
 
+export const cards = mysqlTable(
+  "cards",
+  {
+    id: char("id", { length: 36 }).primaryKey(),
+    userId: char("user_id", { length: 36 }).notNull(),
+    slug: varchar("slug", { length: 40 }).notNull(),
+    label: varchar("label", { length: 80 }).notNull().default("Card"),
+    isDefault: boolean("is_default").notNull().default(false),
+    status: varchar("status", { length: 16 }).notNull().default("active"),
+    firstName: varchar("first_name", { length: 80 }).notNull().default(""),
+    lastName: varchar("last_name", { length: 80 }).notNull().default(""),
+    displayName: varchar("display_name", { length: 120 }).notNull().default(""),
+    pronouns: varchar("pronouns", { length: 40 }).notNull().default(""),
+    jobTitle: varchar("job_title", { length: 120 }).notNull().default(""),
+    company: varchar("company", { length: 120 }).notNull().default(""),
+    bio: varchar("bio", { length: 600 }).notNull().default(""),
+    location: varchar("location", { length: 255 }).notNull().default(""),
+    addressJson: json("address_json").$type<AddressValue | null>(),
+    phonesJson: json("phones_json").$type<PhoneValue[] | null>(),
+    websitesJson: json("websites_json").$type<WebsiteValue[] | null>(),
+    socialsJson: json("socials_json").$type<Record<string, string> | null>(),
+    visibilityJson: json("visibility_json").$type<Partial<Visibility> | null>(),
+    cardThemeJson: json("card_theme_json").$type<{ accent?: string } | null>(),
+    publicProfile: boolean("public_profile").notNull().default(true),
+    avatarUpdatedAt: ts("avatar_updated_at"),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [index("cards_user_default").on(t.userId, t.isDefault)],
+);
+
+export const cardImages = mysqlTable("card_images", {
+  cardId: char("card_id", { length: 36 }).primaryKey(),
+  mime: varchar("mime", { length: 64 }).notNull(),
+  bytes: mediumblob("bytes").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const subscriptions = mysqlTable("subscriptions", {
+  userId: char("user_id", { length: 36 }).primaryKey(),
+  compPlan: varchar("comp_plan", { length: 16 }),
+  stripePlan: varchar("stripe_plan", { length: 16 }).notNull().default("free"),
+  status: varchar("status", { length: 32 }).notNull().default("none"),
+  stripeCustomerId: varchar("stripe_customer_id", { length: 64 }),
+  stripeSubscriptionId: varchar("stripe_subscription_id", { length: 64 }),
+  stripePriceId: varchar("stripe_price_id", { length: 64 }),
+  currentPeriodEnd: ts("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const stripeEvents = mysqlTable("stripe_events", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  eventType: varchar("event_type", { length: 64 }).notNull(),
+  processedAt: ts("processed_at").notNull(),
+});
+
 export const appMeta = mysqlTable("app_meta", {
   name: varchar("name", { length: 64 }).primaryKey(),
   value: text("value").notNull(),
@@ -172,6 +232,8 @@ export const appMeta = mysqlTable("app_meta", {
 
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
+export type CardRow = typeof cards.$inferSelect;
+export type SubscriptionRow = typeof subscriptions.$inferSelect;
 
 export type PhoneValue = { label: string; number: string };
 export type WebsiteValue = { label: string; url: string };

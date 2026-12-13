@@ -34,7 +34,7 @@ export default function HomePage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link className="btn btn-primary" href="/signup">Create your card</Link>
-              <a className="btn btn-ghost" href="#features">See features</a>
+              <a className="btn btn-ghost" href="#pricing">See plans</a>
             </div>
           </div>
           <img
@@ -44,6 +44,26 @@ export default function HomePage() {
             height={960}
             className="mx-auto w-full max-w-md rounded-[2rem] border border-nc-line shadow-[var(--shadow)]"
           />
+        </section>
+
+        <section id="pricing" className="mx-auto max-w-6xl px-4 py-12">
+          <h2 className="font-display text-3xl font-semibold">Plans</h2>
+          <p className="mt-2 max-w-2xl text-nc-muted">One card is free. Pro and Pro Ultra add more personas. The amount you pay is the Stripe price, shown again before you confirm.</p>
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {[
+              ["Free", "1 card", "Your public page, QR code, and vCard."],
+              ["Pro", "Up to 5 cards", "Extra personas for the other hats you wear."],
+              ["Pro Ultra", "Up to 10 cards", "A full set of cards under one username. $8.99/month or $89/year if Stripe has not loaded a different price."],
+            ].map(([name, limit, copy]) => (
+              <article key={name} className="panel p-5">
+                <h3 className="font-display text-2xl text-nc-cyan">{name}</h3>
+                <p className="mt-1 font-semibold">{limit}</p>
+                <p className="mt-2 text-sm text-nc-muted">{copy}</p>
+                <Link className="btn btn-primary mt-4" href={name === "Free" ? "/signup" : "/signup"}>Create your card</Link>
+              </article>
+            ))}
+          </div>
+          <p className="mt-4 text-sm text-nc-muted">Already have an account? <Link className="text-nc-cyan" href="/dashboard/billing">Open Plans & billing</Link></p>
         </section>
 
         <section id="features" className="mx-auto max-w-6xl px-4 py-12">
@@ -104,6 +124,8 @@ export default function HomePage() {
         <p className="mt-2 space-x-3">
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Link href="/cookies">Cookies</Link>
+          <Link href="/acceptable-use">Acceptable use</Link>
         </p>
       </footer>
     </>

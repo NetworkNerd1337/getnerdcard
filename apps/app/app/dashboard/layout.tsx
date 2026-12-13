@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { accountPlan, selectedCard } from "@/lib/cards";
 import { requestMeta } from "@/lib/http";
+import { planCatalog } from "@/lib/plan";
 import { displayNameOf } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 
@@ -11,13 +13,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const meta = await requestMeta();
   if (!session) redirect(`/login?next=${encodeURIComponent(meta.path || "/dashboard")}`);
   const user = session.user;
+  const card = await selectedCard(user);
+  const plan = await accountPlan(user.id);
+  const avatarUrl = card.avatarUpdatedAt ? `/api/avatar/${user.username}/${card.slug}` : "/brand/nc-monogram.webp";
   return (
     <DashboardShell
       user={{
         username: user.username,
-        name: displayNameOf(user),
+        name: displayNameOf({ ...card, username: user.username }),
         role: user.role,
-        hasAvatar: Boolean(user.avatarUpdatedAt),
+        avatarUrl,
+        plan: planCatalog()[plan.plan].name,
       }}
     >
       {children}

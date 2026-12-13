@@ -53,6 +53,30 @@ async function migrate(conn: mysql.Connection): Promise<void> {
   }
 }
 
+async function backfillCards(conn: mysql.Connection): Promise<void> {
+  const [missing] = await conn.query<IdRow[]>("SELECT id FROM users u WHERE NOT EXISTS (SELECT 1 FROM cards c WHERE c.user_id = u.id)");
+  for (const row of missing) {
+    const id = crypto.randomUUID();
+    await conn.query(
+      `INSERT INTO cards (
+        id, user_id, slug, label, is_default, status, first_name, last_name, display_name, pronouns,
+        job_title, company, bio, location, address_json, phones_json, websites_json, socials_json,
+        visibility_json, card_theme_json, public_profile, avatar_updated_at, created_at, updated_at
+      )
+      SELECT ?, id, 'card', 'Card', 1, 'active', first_name, last_name, display_name, pronouns,
+        job_title, company, bio, location, address_json, phones_json, websites_json, socials_json,
+        visibility_json, card_theme_json, public_profile, avatar_updated_at, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+      FROM users WHERE id = ?`,
+      [id, row.id],
+    );
+    await conn.query(
+      "INSERT INTO card_images (card_id, mime, bytes, updated_at) SELECT ?, mime, bytes, updated_at FROM profile_images WHERE user_id = ?",
+      [id, row.id],
+    );
+    await conn.query("UPDATE analytics_events SET card_id = ? WHERE user_id = ? AND card_id IS NULL", [id, row.id]);
+  }
+}
+
 async function seedReserved(conn: mysql.Connection): Promise<void> {
   for (const name of rules.reserved) {
     await conn.query(
@@ -239,6 +263,7 @@ async function runStartupLocked(): Promise<void> {
         mfaMethod: "email",
       });
     }
+    await backfillCards(conn);
     console.log(JSON.stringify({ level: "info", message: "startup complete" }));
   } finally {
     if (locked) {

@@ -47,6 +47,9 @@ Set these on the **app** Web App (`apps/app`). The marketing site only needs `NE
 | `ASSISTANT_EMAIL` | No default. The account is skipped when this is empty. Set `networknerd1337@mail.grokbot.com`. |
 | `ASSISTANT_ROLE` | `user` (default) or `admin`. |
 | `AUTH_SECRET`, `DATA_ENCRYPTION_KEY` | At least 32 characters each. |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe API keys. Empty means purchases show “Coming soon”. See [STRIPE_SETUP.md](STRIPE_SETUP.md). |
+| `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_ULTRA_MONTHLY`, `STRIPE_PRICE_ULTRA_YEARLY` | Stripe Price ids. Amounts are read from Stripe. Fallbacks if Stripe is silent: Pro $4.99/month or $49/year, Pro Ultra $8.99/month or $89/year. |
+| `PLAN_PRO_CARD_LIMIT`, `PLAN_ULTRA_CARD_LIMIT` | Optional. Default 5 and 10 cards total. Free is 1. |
 | `NERDCARD_DATA_DIR` | Optional directory **outside** the app folder for generated secrets. |
 
 When SMTP is not configured, startup logs only that the bootstrap email was not sent. It does not print the recipient, the link, or the token. The running app, and only when `NODE_ENV` is not `production`, prints the message text so a local developer can follow a confirmation link. Production never prints message bodies, codes, or links. A missing SMTP setup in production fails the send.
