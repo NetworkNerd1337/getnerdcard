@@ -232,7 +232,7 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   try {
     const id = crypto.randomUUID();
     if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
-    const { TERMS_VERSION } = await import("../../../../packages/brand/legal");
+    const { TERMS_VERSION } = await import("@/lib/legal");
     await (await getDb()).insert(users).values({
       id,
       email,

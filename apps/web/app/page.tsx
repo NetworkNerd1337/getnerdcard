@@ -12,12 +12,12 @@ export default function HomePage() {
         <a className="btn btn-primary mt-8" href={appUrl}>Open the app</a>
         <section id="pricing" className="mt-16 w-full max-w-3xl text-left">
           <h2 className="font-display text-center text-3xl font-semibold">Plans</h2>
-          <p className="mt-3 text-center text-nc-muted">One digital card is free. A subscription unlocks more personas under the same username. The public page always shows the card you set as default.</p>
+          <p className="mt-3 text-center text-nc-muted">One card is free. Pro is $4.99/mo or $49/yr. Pro Ultra is $8.99/mo or $89/yr. Your username shows the card you set as default.</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {[
               ["Free", "1 card"],
-              ["Pro", "Up to 5 cards"],
-              ["Pro Ultra", "Up to 10 cards"],
+              ["Pro", "Up to 5 cards · $4.99/mo or $49/yr"],
+              ["Pro Ultra", "Up to 10 cards · $8.99/mo or $89/yr"],
             ].map(([name, limit]) => (
               <article key={name} className="rounded-2xl border border-white/10 bg-white/5 p-4">
                 <h3 className="font-display text-xl text-cyan-300">{name}</h3>
