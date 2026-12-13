@@ -6,6 +6,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Fixed:** The app home page shows the NerdCard character again. A signed-in visitor to / is sent to /dashboard.
 - **Changed:** The dashboard header identity and a Dashboard item in the sidebar and mobile menu link back to /dashboard. My cards is no longer a second name for that page.
 - **Added:** Admins can set a user's subscription to Standard, Pro, or Pro Ultra. Standard follows Stripe or Free. Pro and Pro Ultra override the plan without changing Stripe. Dropping below the real allowance deletes the newest extra personas after a confirmation, and always keeps the default.
 - **Changed:** The app home page is a sign-in door, not a second sales site. Private routes send noindex. Public cards stay out of search until an owner can opt in, and shared links still preview the card.
