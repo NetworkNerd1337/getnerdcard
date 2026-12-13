@@ -12,15 +12,6 @@ export function LegalDocument({ page }: { page: LegalPage }) {
           ))}
         </section>
       ))}
-      <p className="mt-8 text-sm text-nc-muted">
-        <a href="/privacy">Privacy</a>
-        {" · "}
-        <a href="/terms">Terms</a>
-        {" · "}
-        <a href="/cookies">Cookies</a>
-        {" · "}
-        <a href="/acceptable-use">Acceptable use</a>
-      </p>
     </main>
   );
 }
