@@ -31,3 +31,21 @@ test("phone menu button opens the account drawer", async ({ page }, testInfo) =>
   const portaled = await drawer.evaluate((node) => node.parentElement?.parentElement === document.body);
   expect(portaled).toBe(true);
 });
+
+test("sidebar stays up at laptop widths near 1000px", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "webkit-iphone", "desktop width");
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto("/e2e/nav");
+  await expect(page.getByRole("link", { name: "Profile settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeHidden();
+});
+
+test("phones use the menu instead of the sidebar", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "webkit-iphone", "covered by the phone drawer test");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/e2e/nav");
+  await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
+  await expect(page.locator("aside")).toBeHidden();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  expect(overflow).toBe(false);
+});

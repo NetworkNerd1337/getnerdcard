@@ -40,7 +40,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ userna
     }
   }
   return (
-    <main id="content" className="mx-auto w-full max-w-lg px-4 py-8">
+    <main id="content" className="page-shell mx-auto w-full max-w-lg">
       <CardView card={resolved.view} />
     </main>
   );

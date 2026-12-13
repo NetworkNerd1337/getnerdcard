@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 import { appUrl } from "@/lib/time";
 import { CopyLink } from "@/components/copy-link";
 
-export const metadata = { title: "Share" };
+export const metadata = { title: "Share & QR code" };
 
 export default async function SharePage() {
   const session = await getSession();
@@ -12,7 +12,7 @@ export default async function SharePage() {
   const url = card.isDefault ? `${appUrl()}/${session.user.username}` : `${appUrl()}/${session.user.username}/${card.slug}`;
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-3xl font-semibold">Share & QR code</h1>
+      <h1 className="page-title">Share & QR code</h1>
       <div className="panel p-5">
         <p className="break-all font-mono text-sm">{url}</p>
         <CopyLink url={url} />

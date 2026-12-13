@@ -10,10 +10,14 @@ export function DeleteAccountForm({ username, action = deleteAccountAction }: { 
     <form action={formAction} className="panel space-y-3 p-5">
       <h2 className="font-semibold">Delete account</h2>
       <p className="text-sm text-nc-muted">This removes the card, sessions, and profile photo.</p>
-      <input className="field" name="current" type="password" placeholder="Current password" required />
-      <input className="field" name="confirm" placeholder={`Type ${username}`} required />
-      {state.error ? <p className="text-sm text-nc-danger">{state.error}</p> : null}
-      <button className="btn btn-danger" disabled={pending}>Delete account</button>
+      <label className="block text-sm">Current password
+        <input className="field mt-1" name="current" type="password" autoComplete="current-password" required />
+      </label>
+      <label className="block text-sm">Type {username} to confirm
+        <input className="field mt-1" name="confirm" autoComplete="off" required />
+      </label>
+      {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
+      <button className="btn btn-danger" disabled={pending} aria-busy={pending}>{pending ? "Deleting…" : "Delete account"}</button>
     </form>
   );
 }

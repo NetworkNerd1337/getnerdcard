@@ -1,3 +1,7 @@
 export default function Loading() {
-  return <p className="text-nc-muted">Loading your card…</p>;
+  return (
+    <div className="empty-state" role="status">
+      <p className="font-display text-lg font-semibold text-nc-ink">Loading your card…</p>
+    </div>
+  );
 }
