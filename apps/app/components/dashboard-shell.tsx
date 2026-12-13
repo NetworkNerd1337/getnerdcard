@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { logoutAction } from "@/lib/actions/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -27,19 +29,105 @@ const items = [
   ["/dashboard/help", "Help & support"],
 ] as const;
 
+function isActive(pathname: string, href: string): boolean {
+  if (href === "/dashboard") return pathname === "/dashboard";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavLinks({
+  user,
+  pathname,
+  onNavigate,
+}: {
+  user: ShellUser;
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  const linkClass = (href: string) =>
+    `rounded-xl px-3 py-3 ${isActive(pathname, href) ? "bg-nc-cyan/15 font-semibold text-nc-ink" : "text-nc-muted hover:bg-nc-cyan/10 hover:text-nc-ink"}`;
+  return (
+    <>
+      {items.map(([href, label]) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={isActive(pathname, href) ? "page" : undefined}
+          className={linkClass(href)}
+          onClick={onNavigate}
+        >
+          {label}
+        </Link>
+      ))}
+      {user.role === "admin" ? (
+        <Link href="/admin" className="rounded-xl px-3 py-3 text-nc-cyan hover:bg-nc-cyan/10" onClick={onNavigate}>
+          Admin portal
+        </Link>
+      ) : null}
+      <form action={logoutAction} className="mt-auto pt-4">
+        <button className="btn btn-ghost w-full">Sign out</button>
+      </form>
+    </>
+  );
+}
+
 export function DashboardShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [path, setPath] = useState(pathname);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const drawerRef = useRef<HTMLDivElement>(null);
+  if (pathname !== path) {
+    setPath(pathname);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    const frame = requestAnimationFrame(() => {
+      drawerRef.current?.focus();
+    });
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(frame);
+    };
+  }, [open]);
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-nc-line bg-nc-bg/90 px-4 py-3 backdrop-blur">
         <button
           type="button"
-          className="rounded-full border border-nc-line"
+          className="btn btn-ghost gap-2 px-3 lg:hidden"
           aria-expanded={open}
           aria-controls="account-pane"
           onClick={() => setOpen(true)}
         >
-          <span className="sr-only">Open account menu</span>
+          <span aria-hidden="true" className="flex flex-col gap-1">
+            <span className="block h-0.5 w-5 bg-current" />
+            <span className="block h-0.5 w-5 bg-current" />
+            <span className="block h-0.5 w-5 bg-current" />
+          </span>
+          Menu
+        </button>
+        <button
+          type="button"
+          className="rounded-full border border-nc-line lg:pointer-events-none"
+          aria-expanded={open}
+          aria-controls="account-pane"
+          aria-label="Open account menu"
+          onClick={() => setOpen(true)}
+        >
           <img src={user.avatarUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-full object-cover" />
         </button>
         <div className="min-w-0">
@@ -51,30 +139,36 @@ export function DashboardShell({ user, children }: { user: ShellUser; children: 
           <Link className="btn btn-primary" href={`/${user.username}`}>View card</Link>
         </div>
       </header>
-      {open ? <button type="button" className="fixed inset-0 z-40 bg-black/50" aria-label="Close menu" onClick={() => setOpen(false)} /> : null}
-      <aside
-        id="account-pane"
-        className={`fixed left-0 top-0 z-50 flex h-full w-[min(20rem,100%)] flex-col gap-1 border-r border-nc-line bg-nc-bg-2 p-4 transition-transform ${open ? "translate-x-0" : "-translate-x-full"}`}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <p className="font-display text-lg">Account</p>
-          <button type="button" className="btn btn-ghost px-3" onClick={() => setOpen(false)}>Close</button>
-        </div>
-        {items.map(([href, label]) => (
-          <Link key={href} href={href} className="rounded-xl px-3 py-3 hover:bg-nc-cyan/10" onClick={() => setOpen(false)}>
-            {label}
-          </Link>
-        ))}
-        {user.role === "admin" ? (
-          <Link href="/admin" className="rounded-xl px-3 py-3 text-nc-cyan hover:bg-nc-cyan/10" onClick={() => setOpen(false)}>
-            Admin portal
-          </Link>
-        ) : null}
-        <form action={logoutAction} className="mt-auto">
-          <button className="btn btn-ghost w-full">Sign out</button>
-        </form>
-      </aside>
-      <main id="content" className="mx-auto w-full max-w-6xl px-4 py-6">{children}</main>
+      <div className="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className="sticky top-[4.75rem] hidden h-[calc(100dvh-4.75rem)] flex-col gap-1 overflow-y-auto border-r border-nc-line bg-nc-bg-2 p-4 lg:flex">
+          <p className="px-3 pb-2 font-display text-lg">Account</p>
+          <NavLinks user={user} pathname={pathname} />
+        </aside>
+        <main id="content" className="mx-auto w-full max-w-6xl px-4 py-6">{children}</main>
+      </div>
+      {mounted && open
+        ? createPortal(
+            <div className="fixed inset-0 z-50 bg-black/50 lg:hidden" role="presentation" onClick={() => setOpen(false)}>
+              <div
+                ref={drawerRef}
+                id="account-pane"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="account-menu-title"
+                tabIndex={-1}
+                className="flex h-full w-[min(20rem,100%)] flex-col gap-1 overflow-y-auto border-r border-nc-line bg-nc-bg-2 p-4 outline-none"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <p id="account-menu-title" className="font-display text-lg">Account</p>
+                  <button type="button" className="btn btn-ghost px-3" onClick={() => setOpen(false)}>Close</button>
+                </div>
+                <NavLinks user={user} pathname={pathname} onNavigate={() => setOpen(false)} />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
