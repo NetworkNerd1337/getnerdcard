@@ -48,6 +48,8 @@ export async function subscriptionRow(userId: string): Promise<SubscriptionRow |
 }
 
 export async function accountPlan(userId: string): Promise<AccountPlan> {
+  const { dropStaleStripeLink } = await import("@/lib/billing");
+  await dropStaleStripeLink(userId);
   const row = await subscriptionRow(userId);
   const compPlan = row?.compPlan && isPlanId(row.compPlan) ? row.compPlan : null;
   const stripePlan = row?.stripePlan && isPlanId(row.stripePlan) ? row.stripePlan : "free";

@@ -19,7 +19,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     displayPrice("pro", "year"),
     displayPrice("ultra", "month"),
     displayPrice("ultra", "year"),
-    plan.stripeCustomerId ? cardOnFile(plan.stripeCustomerId) : Promise.resolve(null),
+    plan.stripeCustomerId ? cardOnFile(plan.stripeCustomerId, session.user.id) : Promise.resolve(null),
   ]);
   return (
     <div className="space-y-6">

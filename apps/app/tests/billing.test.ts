@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { handleBillingEvent, idsToDeactivate, nextSlug, slugifyCard, type BillingStore, type CardSlot } from "../lib/card-policy";
 import { contentSecurityPolicy } from "../lib/csp";
 import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
+import { isStripeResourceMissing } from "../lib/stripe-error";
 
 function slots(partial: Array<Partial<CardSlot> & Pick<CardSlot, "id">>): CardSlot[] {
   return partial.map((card) => ({
@@ -80,6 +81,19 @@ describe("card data stays in Stripe", () => {
     assert.match(policy, /frame-src[^;]*https:\/\/hooks\.stripe\.com/);
     assert.match(policy, /connect-src[^;]*https:\/\/api\.stripe\.com/);
     assert.doesNotMatch(policy, /script-src[^;]*https:\/\/\* /);
+  });
+});
+
+describe("stripe mode mismatch", () => {
+  it("treats a missing customer or subscription as a stale id", () => {
+    assert.equal(isStripeResourceMissing({ code: "resource_missing", message: "No such subscription: 'sub_test'" }), true);
+    assert.equal(
+      isStripeResourceMissing(new Error("No such customer: 'cus_test'; a similar object exists in test mode, but a live mode key was used to make this request.")),
+      true,
+    );
+    assert.equal(isStripeResourceMissing(new Error("No such subscription: 'sub_123'")), true);
+    assert.equal(isStripeResourceMissing(new Error("Rate limit")), false);
+    assert.equal(isStripeResourceMissing(null), false);
   });
 });
 
