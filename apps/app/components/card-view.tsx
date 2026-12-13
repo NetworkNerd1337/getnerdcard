@@ -4,7 +4,8 @@ import { ShareButton } from "@/components/share-button";
 import { TrackedLink } from "@/components/tracked-link";
 
 export function CardView({ card }: { card: PublicCard }) {
-  const photo = card.hasAvatar ? `/api/avatar/${card.username}` : "/brand/nc-monogram.webp";
+  const photo = card.hasAvatar ? `/api/avatar/${card.username}/${card.slug}` : "/brand/nc-monogram.webp";
+  const cardQuery = `card=${encodeURIComponent(card.slug)}`;
   return (
     <article className="panel overflow-hidden bg-[#07182e] text-[#e7f2fb]" style={{ ["--accent" as string]: card.accent === "cyan" ? "#22d3ee" : undefined }}>
       <div className="bg-gradient-to-br from-cyan-400/20 via-transparent to-blue-500/10 px-6 pb-6 pt-8 text-center">
@@ -26,23 +27,23 @@ export function CardView({ card }: { card: PublicCard }) {
           </TrackedLink>
         ))}
         {card.websites.map((site, index) => (
-          <a key={site.url} className="btn btn-ghost" href={`/go/${card.username}/web-${index}`}>{site.label}</a>
+          <a key={site.url} className="btn btn-ghost" href={`/go/${card.username}/web-${index}?${cardQuery}`}>{site.label}</a>
         ))}
         {card.socials.length ? (
           <ul className="flex flex-wrap gap-2">
             {card.socials.map((social) => (
               <li key={social.id}>
-                <a className="btn btn-ghost text-sm" href={`/go/${card.username}/social-${social.id}`}>{socialLabel(social.id)}</a>
+                <a className="btn btn-ghost text-sm" href={`/go/${card.username}/social-${social.id}?${cardQuery}`}>{socialLabel(social.id)}</a>
               </li>
             ))}
           </ul>
         ) : null}
         <div className="mt-2 flex flex-wrap gap-2">
-          <a className="btn btn-primary" href={`/api/vcard/${card.username}`}>Save contact</a>
+          <a className="btn btn-primary" href={`/api/vcard/${card.username}/${card.slug}`}>Save contact</a>
           <ShareButton url={card.url} />
         </div>
-        <img src={`/api/qr/${card.username}`} alt={`QR code for ${card.url}`} width={220} height={220} className="mx-auto mt-2 rounded-xl bg-white p-2" />
-        <a className="text-center text-sm text-cyan-200" href={`/api/qr/${card.username}?download=1`}>Download QR</a>
+        <img src={`/api/qr/${card.username}/${card.slug}`} alt={`QR code for ${card.url}`} width={220} height={220} className="mx-auto mt-2 rounded-xl bg-white p-2" />
+        <a className="text-center text-sm text-cyan-200" href={`/api/qr/${card.username}/${card.slug}?download=1`}>Download QR</a>
       </div>
     </article>
   );

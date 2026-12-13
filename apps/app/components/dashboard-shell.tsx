@@ -9,12 +9,14 @@ export type ShellUser = {
   username: string;
   name: string;
   role: string;
-  hasAvatar: boolean;
+  avatarUrl: string;
+  plan: string;
 };
 
 const items = [
   ["/dashboard/profile", "Profile settings"],
-  ["/dashboard", "My card"],
+  ["/dashboard", "My cards"],
+  ["/dashboard/billing", "Plans & billing"],
   ["/dashboard/share", "Share & QR code"],
   ["/dashboard/analytics", "Analytics"],
   ["/dashboard/contacts", "Contacts / Leads"],
@@ -27,28 +29,22 @@ const items = [
 
 export function DashboardShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const photo = user.hasAvatar ? `/api/avatar/${user.username}` : "/brand/nc-monogram.webp";
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-nc-line bg-nc-bg/90 px-4 py-3 backdrop-blur">
-        <img src={photo} alt="" width={44} height={44} className="h-11 w-11 rounded-full border border-nc-line object-cover" />
         <button
           type="button"
-          className="btn btn-ghost px-3"
+          className="rounded-full border border-nc-line"
           aria-expanded={open}
           aria-controls="account-pane"
           onClick={() => setOpen(true)}
         >
           <span className="sr-only">Open account menu</span>
-          <span aria-hidden="true" className="flex flex-col gap-1">
-            <span className="block h-0.5 w-5 bg-current" />
-            <span className="block h-0.5 w-5 bg-current" />
-            <span className="block h-0.5 w-5 bg-current" />
-          </span>
+          <img src={user.avatarUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-full object-cover" />
         </button>
         <div className="min-w-0">
           <p className="truncate font-display text-lg font-semibold">{user.name}</p>
-          <p className="truncate text-xs text-nc-muted">@{user.username}</p>
+          <p className="truncate text-xs text-nc-muted">@{user.username} · {user.plan}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle className="hidden sm:inline-flex" />

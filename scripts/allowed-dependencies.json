@@ -15,6 +15,8 @@
   ],
   "dependencies": [
     "@node-rs/argon2",
+    "@stripe/react-stripe-js",
+    "@stripe/stripe-js",
     "@tailwindcss/postcss",
     "@types/node",
     "@types/nodemailer",
@@ -29,6 +31,7 @@
     "postcss",
     "qrcode",
     "react",
+    "stripe",
     "react-dom",
     "tailwindcss",
     "typescript",

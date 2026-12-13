@@ -47,6 +47,9 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
     createdAt: sql`UTC_TIMESTAMP(3)`,
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   });
+  const { ensureDefaultCard } = await import("@/lib/cards");
+  const created = await findUserById(id);
+  if (created) await ensureDefaultCard(created);
   const raw = await issueToken({ userId: id, purpose: "password_reset", hours: INVITE_HOURS });
   await sendMail({
     to: email,
@@ -230,4 +233,38 @@ export async function removeReservedAction(formData: FormData): Promise<void> {
   if (!row || row.isSystem) redirect("/admin/reserved?notice=Built-in+names+stay+reserved");
   await (await getDb()).delete(reservedUsernames).where(eq(reservedUsernames.name, name));
   redirect("/admin/reserved?notice=Name+released");
+}
+
+export async function grantPlanAction(formData: FormData): Promise<void> {
+  const gate = await admin();
+  if (!gate.session) return;
+  const id = String(formData.get("id") || "");
+  const plan = String(formData.get("plan") || "");
+  const target = await findUserById(id);
+  if (!target) redirect("/admin/users");
+  const { isPlanId } = await import("@/lib/plan");
+  const { getDb } = await import("@/lib/db");
+  const { subscriptions } = await import("@/lib/schema");
+  const { reconcileUserCards } = await import("@/lib/cards");
+  const compPlan = plan === "none" ? null : isPlanId(plan) ? plan : null;
+  if (plan !== "none" && !isPlanId(plan)) redirect(`/admin/users/${id}?notice=Choose+a+plan`);
+  const now = sql`UTC_TIMESTAMP(3)`;
+  await (await getDb()).insert(subscriptions).values({
+    userId: id,
+    compPlan,
+    stripePlan: "free",
+    status: "none",
+    updatedAt: now,
+  }).onDuplicateKeyUpdate({ set: { compPlan, updatedAt: now } });
+  await reconcileUserCards(id);
+  const meta = await requestMeta();
+  await audit({
+    action: "admin_user_update",
+    userId: id,
+    actorId: gate.session.user.id,
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+    metadata: { compPlan: compPlan ?? "none" },
+  });
+  redirect(`/admin/users/${id}?notice=Plan+updated`);
 }

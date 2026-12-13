@@ -3,7 +3,11 @@
 **Project:** NerdCard, a digital business card web app, plus the getnerdcard.com marketing website
 **Owner / Sponsor:** Ryan Huff (NetworkNerd)
 **Charter version:** 1.0, drafted December 12, 2026
-**Status:** Foundation implemented in review (not launched). Production still deploys from `main` only after the Hostinger root directories move to `apps/web` and `apps/app`.
+**Status:** Foundation is deployed from `main`. Freemium cards and Stripe billing are part of the app.
+
+## Current state
+
+`apps/web` is getnerdcard.com and `apps/app` is app.getnerdcard.com. Hostinger ships the webpack output and `node_modules`. Migrations and bootstrap run from the bundled startup path. A user has one card on Free, up to 5 on Pro, and up to 10 on Pro Ultra. Paid checkout uses Stripe’s Payment Element inside the app. The public URL shows the card marked default.
 
 ---
 
@@ -49,7 +53,7 @@ They may share one codebase and one deployment, but they serve different jobs an
 - NFC card/tag ordering and programming guidance.
 - Email signature generator and virtual meeting backgrounds with QR.
 - Teams/company plans with centrally managed branding.
-- Paid tiers and billing (e.g., Stripe).
+- Paid tiers beyond Pro and Pro Ultra (teams, metered add-ons). Stripe billing for Pro and Pro Ultra is in the current app.
 - CRM integrations (HubSpot, Salesforce), custom domains per user.
 
 ### 3.4 Out of scope
@@ -136,3 +140,4 @@ They may share one codebase and one deployment, but they serve different jobs an
 | 2026-12-12 | Assistant bootstrap account next to the admin. `ASSISTANT_EMAIL` (example `networknerd1337@mail.grokbot.com`), username default `grokbot`, role user unless `ASSISTANT_ROLE=admin`, email MFA required | Gives the test assistant a real account with no shared password. Plus-addressing stays valid for every email field |
 | 2026-12-12 | Run migrations and bootstrap from `instrumentation.ts` under a MySQL advisory lock | Hostinger's Next.js preset runs `next start` and ignores the package.json start script, so `prepare.mjs` never ran in production |
 | 2026-12-13 | Compile migrations and bootstrap into the server bundle. Do not read `scripts/`, `migrations/`, or `data/` at runtime | Hostinger's deploy contains `.next/server` and `node_modules` only. Files copied beside the bundle are not shipped |
+| 2026-12-13 | Freemium cards with Stripe Elements. Free = 1 card, Pro = up to 5, Pro Ultra = up to 10. Limits are env-overridable. Prices come from Stripe Price ids (display fallbacks Pro $4.99/month or $49/year, Pro Ultra $8.99/month or $89/year). Checkout stays in the app and never handles raw card data. Downgrades pause extra cards and never delete them. The default card is the public `/{username}` page | Ryan's direction: a natural subscription for additional personas |

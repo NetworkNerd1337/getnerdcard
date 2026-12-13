@@ -15,7 +15,8 @@ import { sendMail } from "@/lib/mail";
 import { notify } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { profileImages, users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
+import { saveCardImage, saveCardProfile, removeCardImage } from "@/lib/cards";
+import { users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { SOCIALS, validHttpUrl } from "@/lib/socials";
 import { issueToken } from "@/lib/tokens";
@@ -90,9 +91,7 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
     country: String(formData.get("country") || "").trim().slice(0, 80),
   };
   const accent = String(formData.get("accent") || "cyan");
-  const meta = await requestMeta();
-  await (await getDb()).update(users).set({
-    username: username.value,
+  const saved = await saveCardProfile(user, {
     firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
     lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
     displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
@@ -119,6 +118,11 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
       socials: formData.get("vis_socials") === "on",
       pronouns: formData.get("vis_pronouns") === "on",
     },
+  });
+  if (!saved.ok) return { error: saved.error };
+  const meta = await requestMeta();
+  await (await getDb()).update(users).set({
+    username: username.value,
     preferencesJson: { productEmail: formData.get("product_email") === "on" },
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, user.id));
@@ -134,23 +138,15 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = imageKind(bytes);
   if (!mime) return { error: "Use a JPEG, PNG, or WebP under 2 MB." };
-  const db = (await getDb());
-  const now = sql`UTC_TIMESTAMP(3)`;
-  await db.insert(profileImages).values({
-    userId: gate.session.user.id,
-    mime,
-    bytes,
-    updatedAt: now,
-  }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
-  await db.update(users).set({ avatarUpdatedAt: now, updatedAt: now }).where(eq(users.id, gate.session.user.id));
+  const saved = await saveCardImage(gate.session.user, mime, bytes);
+  if (!saved.ok) return { error: saved.error };
   redirect("/dashboard/profile?notice=Photo+saved");
 }
 
 export async function removeAvatarAction(): Promise<void> {
   const gate = await authed();
   if (!gate.session) return;
-  await (await getDb()).delete(profileImages).where(eq(profileImages.userId, gate.session.user.id));
-  await (await getDb()).update(users).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, gate.session.user.id));
+  await removeCardImage(gate.session.user);
   redirect("/dashboard/profile?notice=Photo+removed");
 }
 

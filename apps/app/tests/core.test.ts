@@ -144,6 +144,7 @@ describe("redirects and vcards", () => {
       address: null,
       accent: "cyan",
       hasAvatar: false,
+      slug: "card",
       url: "https://app.getnerdcard.com/ada",
     };
     const vcard = buildVcard(card);

@@ -7,11 +7,13 @@ import { uploadAvatarAction, removeAvatarAction } from "@/lib/actions/profile";
 export function AvatarEditor({
   username,
   hasAvatar,
+  photoSrc,
   upload = uploadAvatarAction,
   remove = removeAvatarAction,
 }: {
   username: string;
   hasAvatar: boolean;
+  photoSrc?: string;
   upload?: typeof uploadAvatarAction;
   remove?: typeof removeAvatarAction;
 }) {
@@ -46,7 +48,7 @@ export function AvatarEditor({
     <section className="panel p-5">
       <h2 className="font-semibold">Profile image</h2>
       <img
-        src={hasAvatar ? `/api/avatar/${username}` : "/brand/nc-monogram.webp"}
+        src={photoSrc || (hasAvatar ? `/api/avatar/${username}` : "/brand/nc-monogram.webp")}
         alt=""
         width={96}
         height={96}

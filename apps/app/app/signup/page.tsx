@@ -46,6 +46,10 @@ export default function SignupPage() {
         <label className="block text-sm">Confirm password
           <input className="field mt-1" name="confirm" type="password" required />
         </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input className="mt-1" type="checkbox" name="accept_terms" required />
+          <span>I agree to the <Link className="text-nc-cyan" href="/terms">Terms</Link> and <Link className="text-nc-cyan" href="/privacy">Privacy Policy</Link>.</span>
+        </label>
         <input className="hidden" name="company_website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
         {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
         {state.ok ? <p className="text-sm text-nc-ok" role="status">{state.ok}</p> : null}

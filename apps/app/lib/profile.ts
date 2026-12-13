@@ -1,5 +1,5 @@
 import { accentOf, type Accent } from "@/lib/constants";
-import type { AddressValue, PhoneValue, UserRow, Visibility, WebsiteValue } from "@/lib/schema";
+import type { AddressValue, CardRow, PhoneValue, UserRow, Visibility, WebsiteValue } from "@/lib/schema";
 import { appUrl } from "@/lib/time";
 
 export const DEFAULT_VISIBILITY: Visibility = {
@@ -25,21 +25,21 @@ export function displayNameOf(user: Pick<UserRow, "displayName" | "firstName" | 
   return full || user.username;
 }
 
-export function completeness(user: UserRow): number {
-  const phones = user.phonesJson ?? [];
-  const websites = user.websitesJson ?? [];
-  const socials = Object.values(user.socialsJson ?? {}).filter(Boolean).length;
+export function completeness(card: CardRow, email: string, username: string): number {
+  const phones = card.phonesJson ?? [];
+  const websites = card.websitesJson ?? [];
+  const socials = Object.values(card.socialsJson ?? {}).filter(Boolean).length;
   const checks: [boolean, number][] = [
-    [Boolean(user.avatarUpdatedAt), 15],
-    [Boolean(displayNameOf(user)), 15],
-    [Boolean(user.jobTitle), 10],
-    [Boolean(user.company), 10],
-    [Boolean(user.bio), 10],
+    [Boolean(card.avatarUpdatedAt), 15],
+    [Boolean(displayNameOf({ ...card, username })), 15],
+    [Boolean(card.jobTitle), 10],
+    [Boolean(card.company), 10],
+    [Boolean(card.bio), 10],
     [phones.length > 0, 10],
     [websites.length > 0, 10],
     [socials > 0, 10],
-    [Boolean(user.location), 5],
-    [Boolean(user.email), 5],
+    [Boolean(card.location), 5],
+    [Boolean(email), 5],
   ];
   return checks.reduce((sum, [on, weight]) => sum + (on ? weight : 0), 0);
 }
@@ -60,29 +60,33 @@ export type PublicCard = {
   accent: Accent;
   hasAvatar: boolean;
   url: string;
+  slug: string;
 };
 
-export function toPublicCard(user: UserRow): PublicCard | null {
-  if (!user.publicProfile || user.status !== "active") return null;
-  const vis = visibilityOf(user.visibilityJson);
-  const socials = Object.entries(user.socialsJson ?? {})
+export function toPublicCard(user: Pick<UserRow, "username" | "email" | "status">, card: CardRow, force = false): PublicCard | null {
+  if (user.status !== "active") return null;
+  if (!force && (card.status !== "active" || !card.publicProfile)) return null;
+  const vis = visibilityOf(card.visibilityJson);
+  const socials = Object.entries(card.socialsJson ?? {})
     .filter(([, url]) => Boolean(url))
     .map(([id, url]) => ({ id, url }));
+  const slug = card.slug;
   return {
     username: user.username,
-    name: displayNameOf(user),
-    pronouns: vis.pronouns ? user.pronouns : "",
-    title: vis.title ? user.jobTitle : "",
-    company: vis.company ? user.company : "",
-    bio: vis.bio ? user.bio : "",
-    location: vis.location ? user.location : "",
+    name: displayNameOf({ ...card, username: user.username }),
+    pronouns: vis.pronouns ? card.pronouns : "",
+    title: vis.title ? card.jobTitle : "",
+    company: vis.company ? card.company : "",
+    bio: vis.bio ? card.bio : "",
+    location: vis.location ? card.location : "",
     email: vis.email ? user.email : "",
-    phones: vis.phone ? (user.phonesJson ?? []) : [],
-    websites: vis.website ? (user.websitesJson ?? []) : [],
+    phones: vis.phone ? (card.phonesJson ?? []) : [],
+    websites: vis.website ? (card.websitesJson ?? []) : [],
     socials: vis.socials ? socials : [],
-    address: vis.address ? user.addressJson : null,
-    accent: accentOf(user.cardThemeJson?.accent),
-    hasAvatar: Boolean(user.avatarUpdatedAt),
-    url: `${appUrl()}/${user.username}`,
+    address: vis.address ? card.addressJson : null,
+    accent: accentOf(card.cardThemeJson?.accent),
+    hasAvatar: Boolean(card.avatarUpdatedAt),
+    slug,
+    url: card.isDefault ? `${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${slug}`,
   };
 }

@@ -231,6 +231,8 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   if (!username.ok) return { error: usernameMessage(username.reason) };
   try {
     const id = crypto.randomUUID();
+    if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
+    const { TERMS_VERSION } = await import("../../../../packages/brand/legal");
     await (await getDb()).insert(users).values({
       id,
       email,
@@ -241,6 +243,8 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
       displayName: "",
       publicProfile: true,
       mfaRequired: false,
+      termsAcceptedAt: sql`UTC_TIMESTAMP(3)`,
+      termsVersion: TERMS_VERSION,
       createdAt: sql`UTC_TIMESTAMP(3)`,
       updatedAt: sql`UTC_TIMESTAMP(3)`,
     });
@@ -250,6 +254,10 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
       subject: "Confirm your NerdCard email",
       text: `Welcome to NerdCard. Confirm your email:\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
     });
+    const { ensureDefaultCard } = await import("@/lib/cards");
+    const { findUserById } = await import("@/lib/accounts");
+    const created = await findUserById(id);
+    if (created) await ensureDefaultCard(created);
     await audit({ action: "register", userId: id, ip: meta.ip, userAgent: meta.userAgent });
   } catch (error) {
     if (isDup(error)) return { ok: "Check your email for a confirmation link." };
