@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { LoginForm } from "@/components/login-form";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,13 +14,28 @@ const links = [
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!loginOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setLoginOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const frame = requestAnimationFrame(() => {
+      dialogRef.current?.querySelector<HTMLElement>("input:not([type='hidden'])")?.focus();
+    });
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(frame);
+    };
   }, [loginOpen]);
   return (
     <header className="relative z-20 border-b border-nc-line/70 bg-nc-bg/80 backdrop-blur">
@@ -50,18 +66,32 @@ export function SiteHeader() {
           <ThemeToggle />
         </nav>
       ) : null}
-      {loginOpen ? (
-        <div className="fixed inset-0 z-50 overflow-auto bg-black/70 p-4" role="presentation">
-          <div role="dialog" aria-modal="true" aria-labelledby="login-title" className="panel mx-auto mt-16 w-full max-w-md bg-nc-bg p-6 text-nc-ink">
-            <div className="mb-3 flex justify-end">
-              <button type="button" className="btn btn-ghost px-3" onClick={() => setLoginOpen(false)}>Close</button>
-            </div>
-            <h2 id="login-title" className="sr-only">Sign in</h2>
-            <img src="/brand/wordmark.webp" alt="NerdCard. Connect. Share. Network." width={1186} height={752} className="mx-auto mb-4 h-36 w-auto object-contain" />
-            <LoginForm />
-          </div>
-        </div>
-      ) : null}
+      {mounted && loginOpen
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 overflow-auto bg-black/70 p-4"
+              role="presentation"
+              onClick={() => setLoginOpen(false)}
+            >
+              <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="login-title"
+                className="panel mx-auto mt-8 w-full max-w-md bg-nc-bg p-6 text-nc-ink sm:mt-16"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="mb-3 flex justify-end">
+                  <button type="button" className="btn btn-ghost px-3" onClick={() => setLoginOpen(false)}>Close</button>
+                </div>
+                <h2 id="login-title" className="sr-only">Sign in</h2>
+                <img src="/brand/wordmark.webp" alt="NerdCard. Connect. Share. Network." width={1186} height={752} className="mx-auto mb-4 h-20 w-auto max-w-full object-contain sm:h-36" />
+                <LoginForm />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </header>
   );
 }

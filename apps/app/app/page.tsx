@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
-import { contactAction } from "@/lib/actions/contact";
-import { ContactForm } from "@/components/contact-form";
 
 const features = [
   ["Digital card", "A public page with your photo, role, and the links people actually need."],
@@ -109,14 +107,6 @@ export default function HomePage() {
               </details>
             ))}
           </div>
-        </section>
-
-        <section id="contact" className="mx-auto max-w-6xl px-4 py-12">
-          <h2 className="font-display text-3xl font-semibold">Contact</h2>
-          <p className="mt-2 text-nc-muted">
-            Email <a className="text-nc-cyan" href="mailto:ryan@networknerd1337.com">ryan@networknerd1337.com</a> or send a note.
-          </p>
-          <ContactForm action={contactAction} />
         </section>
       </main>
       <footer className="relative z-10 border-t border-nc-line px-4 py-8 text-center text-sm text-nc-muted">
