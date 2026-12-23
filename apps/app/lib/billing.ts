@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { dbBillingStore, isCanceling } from "@/lib/billing-store";
+import { chargedMethod, dbBillingStore, isCanceling, paymentOwed, pauseOf, type PlanPause } from "@/lib/billing-store";
 import { subscriptionEnded, syncSubscription } from "@/lib/card-policy";
 import { reconcileUserCards, subscriptionRow } from "@/lib/cards";
 import { getDb } from "@/lib/db";
@@ -48,19 +48,42 @@ export async function displayPrice(plan: "pro" | "ultra", interval: "month" | "y
   }
 }
 
-export async function cardOnFile(customerId: string, userId?: string): Promise<{ brand: string; last4: string; expMonth: number; expYear: number } | null> {
+export type SavedCard = { brand: string; last4: string; expMonth: number; expYear: number };
+export type BillingDetails = { card: SavedCard | null; pause: PlanPause | null };
+
+/** What the billing page shows beyond the stored plan. Empty when Stripe does not answer in time. */
+export async function billingDetails(userId: string, customerId: string, subscriptionId: string | null): Promise<BillingDetails> {
   const client = stripe();
-  if (!client || !customerId) return null;
+  if (!client) return { card: null, pause: null };
+  const options: Stripe.RequestOptions = { timeout: 5000, maxNetworkRetries: 0 };
   try {
-    const list = await client.paymentMethods.list({ customer: customerId, type: "card", limit: 1 });
-    const card = list.data[0]?.card;
-    if (!card?.last4 || !card.brand || !card.exp_month || !card.exp_year) return null;
-    return { brand: card.brand, last4: card.last4, expMonth: card.exp_month, expYear: card.exp_year };
-  } catch (error) {
-    if (userId && isStripeResourceMissing(error)) {
-      logStripeError(error, "card-on-file");
+    const [customer, subscription] = await Promise.all([
+      client.customers.retrieve(customerId, { expand: ["invoice_settings.default_payment_method"] }, options),
+      subscriptionId ? subscriptionDetails(client, subscriptionId, options) : null,
+    ]);
+    if ("deleted" in customer && customer.deleted) {
       await clearStaleStripe(userId);
+      return { card: null, pause: null };
     }
+    const method = chargedMethod(subscription, customer as Stripe.Customer)
+      ?? (await client.paymentMethods.list({ customer: customerId, type: "card", limit: 1 }, options)).data[0];
+    const card = method?.card;
+    return {
+      card: card ? { brand: card.brand, last4: card.last4, expMonth: card.exp_month, expYear: card.exp_year } : null,
+      pause: subscription && !subscriptionEnded(subscription.status) ? pauseOf(subscription) : null,
+    };
+  } catch (error) {
+    logStripeError(error, "billing-details");
+    if (isStripeResourceMissing(error)) await clearStaleStripe(userId);
+    return { card: null, pause: null };
+  }
+}
+
+async function subscriptionDetails(client: Stripe, id: string, options: Stripe.RequestOptions): Promise<Stripe.Subscription | null> {
+  try {
+    return await client.subscriptions.retrieve(id, { expand: ["default_payment_method", "schedule"] }, options);
+  } catch (error) {
+    if (!isStripeResourceMissing(error)) throw error;
     return null;
   }
 }
@@ -223,6 +246,8 @@ export async function beginCheckout(user: UserRow, plan: Exclude<PlanId, "free">
     const item = current.items.data[0];
     const samePrice = item?.price.id === price;
     if (stripeGrantsPlan(current.status) && item) {
+      // Stripe's own page has the same rule. A change settles the running period, so that has to be paid for first.
+      if (!samePrice && paymentOwed(current)) return { error: "Your last payment has not gone through. Pay it under Cancel or manage, then change your plan." };
       const result = samePrice ? await keepPlan(client, current) : await switchPlan(client, current, item, price, interval, plan, user.id);
       await syncFromStripe(user.id);
       return result;
@@ -297,11 +322,25 @@ async function switchPlan(
   } catch (error) {
     if (!isPaymentRefused(error)) throw error;
     logStripeError(error, "switch-plan");
-    return { error: "Your saved payment method was declined or needs approval, so your plan did not change. Update it under Manage payment method, then try again." };
+    return { error: "Your saved payment method was declined or needs approval, so your plan did not change. Update it under Cancel or manage, then try again." };
   }
   const invoice = updated.latest_invoice;
   const charged = invoice && typeof invoice !== "string" && invoice.amount_paid > 0;
-  return { message: charged ? "Your plan was changed. The difference was charged to your saved payment method." : "Your plan was changed. Time you already paid for is a credit on your next invoice." };
+  const message = charged ? "Your plan was changed. The difference was charged to your saved payment method." : "Your plan was changed. Time you already paid for is a credit on your next invoice.";
+  if (!current.schedule) return { message };
+  const released = await releaseSchedule(client, typeof current.schedule === "string" ? current.schedule : current.schedule.id);
+  return { message: `${message} ${released ? "The pause you had scheduled was removed." : "The pause you had scheduled is still on. Remove it under Cancel or manage."}` };
+}
+
+/** A pause set on Stripe's page would still stop the new plan on the old date, like a cancellation would. */
+async function releaseSchedule(client: Stripe, id: string): Promise<boolean> {
+  try {
+    await client.subscriptionSchedules.release(id);
+    return true;
+  } catch (error) {
+    logStripeError(error, "release-schedule");
+    return false;
+  }
 }
 
 export async function portalUrl(userId: string): Promise<string | null> {

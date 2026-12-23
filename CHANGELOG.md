@@ -21,6 +21,11 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 - **Fixed:** The dashboard does not link to a hidden card, and a paused persona's form is read-only. (#29)
 - **Fixed:** Fields on the Security page and in the admin portal have labels, and their messages are announced. Public cards have a main heading. (#33)
 - **Fixed:** A long persona name does not make the dashboard scroll sideways on a phone. (#40)
+- **Fixed:** The payment form closes after a payment, and an old error goes away with the next try. A form in an outdated tab says that it is out of date. (#42)
+- **Fixed:** Plans & billing shows a pause made on Stripe's page, with the date it ends and the next charge. Choosing another plan removes a scheduled pause. (#43)
+- **Fixed:** Plans & billing names the card that is charged, says where to pay an overdue invoice, and no longer promises access after a plan has ended. (#44)
+- **Changed:** An overdue payment has to be paid before the plan can be changed, the same as on Stripe's page.
+- **Added:** The Stripe setup guide says which portal and failed-payment settings to use, and how to test payments.
 - **Fixed:** Smaller texts that did not match the app, and a doubled full stop in link previews. (#35)
 - **Security:** Status messages on a page come from a fixed list and not from the address.
 - **Security:** The profile page and the admin user page no longer send the account's password hash and encrypted authenticator secret to the browser. Both forms now get only the fields they show.

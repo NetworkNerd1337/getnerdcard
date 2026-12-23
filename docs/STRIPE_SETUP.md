@@ -46,7 +46,24 @@ For local checks: `stripe listen --forward-to localhost:3001/api/stripe/webhook`
 
 **Settings → Billing → Customer portal**
 
-Turn the portal on. Allow customers to update their payment method and cancel. Purchase stays inside NerdCard.
+Turn the portal on. Allow customers to update their payment method and cancel. Purchase and plan changes stay inside NerdCard.
+
+| Portal section | Setting | Why |
+| --- | --- | --- |
+| Payment methods, Invoices | On | People change their card and pay an overdue invoice here |
+| Cancellations | On, at the end of the billing period | The terms promise access until then |
+| Pause subscriptions | Off is simpler | Stripe resumes and charges by itself when the pause ends. The app shows a pause and works with it, but the terms and the website do not mention one |
+| Switch plans | Off is simpler | Plans & billing does this. If it is on, the app still follows the change |
+
+Test mode and live mode have separate portal settings. Check both.
+
+## Failed renewals
+
+**Settings → Billing → Subscriptions and emails**, under **Manage failed payments for subscriptions**. The app keeps the paid plan while Stripe retries, so these settings decide how long that lasts.
+
+- After all retries fail: **Cancel the subscription**. With "leave past-due" the paid plan would stay on without payment.
+- Subscription status: **All invoices**. A subscription then stays past due until every overdue invoice is paid.
+- Turn on [credit proration deferral](https://docs.stripe.com/billing/subscriptions/credit-proration-deferral). Stripe [recommends it](https://docs.stripe.com/billing/subscriptions/manage-fraud) with plan changes that are charged at once.
 
 ## Branding
 
@@ -57,6 +74,21 @@ Turn the portal on. Allow customers to update their payment method and cancel. P
 | Background | `#04101f` | `#f4f7fb` |
 | Accent | `#22d3ee` | `#0e7490` |
 | Text | `#e7f2fb` | `#0c1b33` |
+
+## Test the payments
+
+Use test mode keys only, and set all four test prices. These cards work with any future date and any CVC:
+
+| Card | What happens |
+| --- | --- |
+| `4242 4242 4242 4242` | Pays |
+| `4000 0000 0000 0002` | Declined |
+| `4000 0000 0000 3220` | Asks for approval by the bank. Try both answers |
+| `4000 0000 0000 0341` | Can be saved, and every later charge fails. Use it for renewals and plan changes |
+
+To see a renewal, a failed renewal, or the end of a plan without waiting, create a customer on a [test clock](https://docs.stripe.com/billing/testing/test-clocks), put its `cus_...` id in `subscriptions.stripe_customer_id` for a local account, subscribe, and advance the clock.
+
+A webhook endpoint in test mode that points to the live app gets every test event and answers 400, because the live app has the live signing secret. That is expected. Stripe may disable the endpoint and send an email about it.
 
 ## Env vars
 

@@ -14,6 +14,7 @@ const topics: { title: string; body: React.ReactNode }[] = [
   { title: "Why a persona is paused", body: <>Your plan has no room for it. Nothing is deleted. It comes back when you upgrade, delete another persona, or set it as the default. See <Link className={link} href="/dashboard/billing">Plans & billing</Link>.</> },
   { title: "Change my username", body: <>You can, in Profile settings. Links, QR codes, and NFC tags that you already shared stop working, because your public link ends in the username.</> },
   { title: "Cancel a paid plan", body: <>Press <strong>Cancel or manage</strong> in <Link className={link} href="/dashboard/billing">Plans & billing</Link>. Stripe&apos;s page opens. You keep the plan until the end of the period you paid for.</> },
+  { title: "My payment did not go through", body: <>Stripe tries a card again for a while, and you keep the plan in the meantime. Press <strong>Cancel or manage</strong> in <Link className={link} href="/dashboard/billing">Plans & billing</Link> to change your card or pay the invoice.</> },
   { title: "Change my email or password, or lost my phone", body: <>Email and password are on the <Link className={link} href="/dashboard/security">Security</Link> page. If you lost the phone with your authenticator app, sign in with one of your backup codes. Without one, write to us.</> },
   { title: "Get or delete my data", body: <><Link className={link} href="/dashboard/privacy">Privacy & data</Link> has a download of everything you entered, and the button to delete your account.</> },
 ];

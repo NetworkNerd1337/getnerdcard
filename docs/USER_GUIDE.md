@@ -45,6 +45,8 @@ If your plan ends or gets smaller, the default persona stays public and the extr
 - **Change the plan**: choose another plan or period. You pay the difference right away, and time you already paid for becomes a credit.
 - **Cancel**: press **Cancel or manage**. Stripe's page opens. You keep the plan until the end of the period you paid for. Choose **Keep** in Plans & billing before that day to stay.
 - **Invoices and payment cards** are on the same Stripe page.
+- **A payment did not go through**: Stripe tries a card again for a while, and you keep the plan in the meantime. Change your card or pay the invoice under **Cancel or manage**. You can change the plan again after that. If no payment succeeds, the plan ends.
+- **Pause**, where Stripe's page offers it: the paid plan is off during the pause. Stripe resumes it and charges you again on the date in Plans & billing. Choosing another plan before the pause starts removes the pause.
 
 ## Analytics
 

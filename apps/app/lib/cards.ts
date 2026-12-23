@@ -31,6 +31,7 @@ export type AccountPlan = {
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
   stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
   stripePriceId: string | null;
 };
 
@@ -85,6 +86,7 @@ async function planOf(db: Executor, userId: string): Promise<AccountPlan> {
     cancelAtPeriodEnd: Boolean(row?.cancelAtPeriodEnd),
     currentPeriodEnd: row?.currentPeriodEnd ?? null,
     stripeCustomerId: row?.stripeCustomerId ?? null,
+    stripeSubscriptionId: row?.stripeSubscriptionId ?? null,
     stripePriceId: row?.stripePriceId ?? null,
   };
 }

@@ -20,6 +20,30 @@ export function isCanceling(subscription: Stripe.Subscription): boolean {
   return subscription.cancel_at_period_end || Boolean(subscription.cancel_at);
 }
 
+/** A pause set on Stripe's page, in Unix seconds. Stripe starts charging again by itself on `until`. */
+export type PlanPause = { from: number; until: number | null };
+
+/** The scheduled or running pause. Needs `schedule` expanded. */
+export function pauseOf(subscription: Stripe.Subscription): PlanPause | null {
+  const schedule = subscription.schedule;
+  const entry = schedule && typeof schedule !== "string" ? schedule.pause_schedules?.[0] : null;
+  return entry ? { from: entry.pause.pause_at, until: entry.resume?.resume_at ?? null } : null;
+}
+
+/** What Stripe charges next: the subscription's own payment method, else the customer's default. Needs both expanded. */
+export function chargedMethod(subscription: Stripe.Subscription | null, customer: Stripe.Customer): Stripe.PaymentMethod | null {
+  for (const method of [subscription?.default_payment_method, customer.invoice_settings.default_payment_method]) {
+    if (method && typeof method !== "string") return method;
+  }
+  return null;
+}
+
+/** True while the period that is running has not been paid for. Needs `latest_invoice` expanded. */
+export function paymentOwed(subscription: Stripe.Subscription): boolean {
+  const invoice = subscription.latest_invoice;
+  return subscription.status === "past_due" || Boolean(invoice && typeof invoice !== "string" && invoice.status === "open");
+}
+
 export function snapshotOf(subscription: Stripe.Subscription): SubscriptionSnapshot {
   const item = subscription.items.data[0];
   return {

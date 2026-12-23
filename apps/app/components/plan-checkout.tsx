@@ -19,14 +19,20 @@ function stripeFor(key: string) {
   return hit;
 }
 
+// Stripe drops the whole value when a family name with a space is not quoted.
+const FONT = '"IBM Plex Sans", system-ui, sans-serif';
+
+/** Another tab paid, or chose a different plan, after this form was loaded. */
+const OUTDATED = "This payment form is out of date. Refresh the page to see your plan or start again.";
+
 function appearance(): Appearance {
   const light = typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
   return light
-    ? { theme: "stripe", variables: { colorPrimary: "#0e7490", colorBackground: "#ffffff", colorText: "#0c1b33", colorDanger: "#be123c", borderRadius: "16px", fontFamily: "Source Sans 3, sans-serif" } }
-    : { theme: "night", variables: { colorPrimary: "#22d3ee", colorBackground: "#07182e", colorText: "#e7f2fb", colorDanger: "#fb7185", borderRadius: "16px", fontFamily: "Source Sans 3, sans-serif" } };
+    ? { theme: "stripe", variables: { colorPrimary: "#0e7490", colorBackground: "#ffffff", colorText: "#0c1b33", colorDanger: "#be123c", borderRadius: "16px", fontFamily: FONT } }
+    : { theme: "night", variables: { colorPrimary: "#22d3ee", colorBackground: "#07182e", colorText: "#e7f2fb", colorDanger: "#fb7185", borderRadius: "16px", fontFamily: FONT } };
 }
 
-function PayBox({ summary }: { summary: string }) {
+function PayBox({ summary, onPaid }: { summary: string; onPaid: () => void }) {
   const router = useRouter();
   const stripe = useStripe();
   const elements = useElements();
@@ -39,14 +45,19 @@ function PayBox({ summary }: { summary: string }) {
         event.preventDefault();
         if (!stripe || !elements) return;
         setPending(true);
+        setError("");
         const result = await stripe.confirmPayment({
           elements,
           confirmParams: { return_url: `${window.location.origin}/dashboard/billing?paid=1` },
           redirect: "if_required",
         });
         setPending(false);
-        if (result.error) setError(result.error.message || "Payment could not be confirmed.");
-        else router.push("/dashboard/billing?paid=1");
+        if (result.error) {
+          setError(result.error.code === "payment_intent_unexpected_state" ? OUTDATED : result.error.message || "Payment could not be confirmed.");
+          return;
+        }
+        router.push("/dashboard/billing?paid=1");
+        onPaid();
       }}
     >
       <p className="text-sm text-nc-muted">{summary} <Link className="text-nc-cyan" href="/terms">Terms</Link>. <Link className="text-nc-cyan" href="/privacy">Privacy Policy</Link>.</p>
@@ -83,6 +94,8 @@ export function PlanCheckout({
   const [choice, setChoice] = useState<{ name: string; price: string; cadence: string } | null>(null);
   const [state, action, pending] = useActionState(checkoutAction, { error: "" });
   const secret = "clientSecret" in state ? state.clientSecret : undefined;
+  // The page stays open after a payment. Without this, so does the form that was just paid.
+  const [paid, setPaid] = useState<string>();
   const stripePromise = useMemo(() => (publishableKey ? stripeFor(publishableKey) : null), [publishableKey]);
   const plans = [
     ["pro", "Pro", interval === "month" ? prices.proMonth : prices.proYear],
@@ -119,11 +132,12 @@ export function PlanCheckout({
       </div>
       {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
       {state.ok ? <p className="text-sm text-nc-ok" role="status">{state.ok}</p> : null}
-      {secret && stripePromise ? (
+      {secret && secret !== paid && stripePromise ? (
         <div className="panel p-5">
           <h2 className="font-display text-xl">Payment</h2>
           <Elements key={secret} stripe={stripePromise} options={{ clientSecret: secret, appearance: appearance() }}>
             <PayBox
+              onPaid={() => setPaid(secret)}
               summary={choice ? `${choice.name} renews at ${choice.price} ${choice.cadence} until you cancel. Cancel anytime in Plans & billing or the customer portal. Cancellation takes effect at the end of the period you already paid for.` : "This subscription renews until you cancel. Cancel anytime in Plans & billing. Cancellation takes effect at the end of the current period."}
             />
           </Elements>
