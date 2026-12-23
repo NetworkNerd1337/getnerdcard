@@ -152,3 +152,5 @@ They may share one codebase and one deployment, but they serve different jobs an
 | 2026-12-23 | An administrator's plan override turns off buying and changing plans, not canceling | The terms say people can cancel anytime, and the override does not stop Stripe from charging |
 | 2026-12-23 | An owner's own visits are not counted while they are signed in | For a new card most views were its owner checking it |
 | 2026-12-23 | Saved contacts take the first and last name from the profile only where the card shows them | A name someone keeps off their card must not appear in the file |
+| 2026-12-23 | The plan cannot be changed in the app while a payment is overdue. The overdue invoice comes first | Stripe's own page has the same rule |
+| 2026-12-23 | Choosing another plan removes a pause that was scheduled on Stripe's page, as it already does for a cancellation | The pause would stop the new plan on the date chosen for the old one |

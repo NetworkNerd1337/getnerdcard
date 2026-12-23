@@ -17,7 +17,7 @@ import {
 import { contentSecurityPolicy } from "../lib/csp";
 import { PRICE_FALLBACK, cardLimit, choiceForPrice, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
 import { isLiveObject, isPaymentRefused, isStripeResourceMissing } from "../lib/stripe-error";
-import { snapshotOf } from "../lib/billing-store";
+import { chargedMethod, pauseOf, paymentOwed, snapshotOf } from "../lib/billing-store";
 import type Stripe from "stripe";
 
 function slots(partial: Array<Partial<CardSlot> & Pick<CardSlot, "id">>): CardSlot[] {
@@ -201,6 +201,38 @@ describe("cancellations", () => {
     assert.equal(canceled.periodEnd, 1_790_000_000);
     assert.equal(stripeSub({ cancel_at_period_end: true }).cancelAtPeriodEnd, true);
     assert.deepEqual([stripeSub({}).cancelAtPeriodEnd, stripeSub({}).periodEnd], [false, 1_800_000_000]);
+  });
+});
+
+describe("what the billing page and a plan change read from Stripe", () => {
+  const sub = (fields: object) => ({ status: "active", latest_invoice: null, schedule: null, default_payment_method: null, ...fields }) as unknown as Stripe.Subscription;
+  const customer = (method: unknown) => ({ invoice_settings: { default_payment_method: method } }) as unknown as Stripe.Customer;
+
+  it("holds a plan change back until the running period is paid for", () => {
+    assert.equal(paymentOwed(sub({ status: "past_due", latest_invoice: { status: "open" } })), true);
+    assert.equal(paymentOwed(sub({ status: "past_due", latest_invoice: "in_1" })), true);
+    assert.equal(paymentOwed(sub({ latest_invoice: { status: "open" } })), true);
+    assert.equal(paymentOwed(sub({ latest_invoice: { status: "paid" } })), false);
+    // Stripe leaves a renewal as a draft for about an hour. A credit is applied to it before it is charged.
+    assert.equal(paymentOwed(sub({ latest_invoice: { status: "draft" } })), false);
+  });
+
+  it("finds a pause the customer set on Stripe's page", () => {
+    const schedule = (entries: object[]) => sub({ schedule: { id: "sub_sched_1", pause_schedules: entries } });
+    assert.deepEqual(pauseOf(schedule([{ pause: { pause_at: 100 }, resume: { resume_at: 200 } }])), { from: 100, until: 200 });
+    assert.deepEqual(pauseOf(schedule([{ pause: { pause_at: 100 }, resume: null }])), { from: 100, until: null });
+    assert.equal(pauseOf(schedule([])), null);
+    assert.equal(pauseOf(sub({ schedule: "sub_sched_1" })), null);
+    assert.equal(pauseOf(sub({})), null);
+  });
+
+  it("names the payment method that is charged, not the one added last", () => {
+    const own = { id: "pm_own" };
+    const fallback = { id: "pm_customer" };
+    assert.equal(chargedMethod(sub({ default_payment_method: own }), customer(fallback))?.id, "pm_own");
+    assert.equal(chargedMethod(sub({}), customer(fallback))?.id, "pm_customer");
+    assert.equal(chargedMethod(null, customer(fallback))?.id, "pm_customer");
+    assert.equal(chargedMethod(sub({}), customer(null)), null);
   });
 });
 
