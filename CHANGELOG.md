@@ -6,6 +6,11 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Changed:** Disabling a user cancels their paid subscription in Stripe right away, without a refund, and voids an overdue invoice. If Stripe does not answer, the account is disabled anyway, and the admin portal shows who may still be charged.
+- **Changed:** The old name stays reserved when a username changes, so shared links and QR codes never open a stranger's card. The person can go back to it. Up to 5 names are kept for one person.
+- **Changed:** The Privacy Policy lists security records, support messages, and earlier usernames. The terms say that suspending an account ends its paid plan. Both take effect on December 23, 2026. (#39)
+- **Changed:** The Stripe guide keeps pausing and switching plans off in the customer portal.
+- **Fixed:** After a user is disabled or enabled, the edit form in the admin portal shows the new status. Before, the next save quietly undid the change.
 - **Added:** Personas can be renamed and deleted in Profile settings. The link stays the same after a rename. (#27)
 - **Added:** An account's email address can be changed on the Security page. The new address has to be confirmed first, and Stripe gets the new address too. (#26)
 - **Added:** A [user guide](docs/USER_GUIDE.md), an [admin guide](docs/ADMIN_GUIDE.md), and answers to common questions under Help & support. (#37)

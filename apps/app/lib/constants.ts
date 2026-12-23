@@ -8,6 +8,8 @@ export const MFA_MAX_ATTEMPTS = 5;
 export const VERIFY_HOURS = 24;
 export const RESET_HOURS = 1;
 export const INVITE_HOURS = 72;
+/** How many earlier usernames stay reserved for one person. Without a cap, renaming again and again would block names for everyone. */
+export const FORMER_USERNAMES_MAX = 5;
 
 export const ROLES = ["user", "admin"] as const;
 export type Role = (typeof ROLES)[number];

@@ -7,6 +7,7 @@ import {
   nextSlug,
   personasToDelete,
   slugifyCard,
+  subscriptionRunning,
   type BillingStore,
   type CardSlot,
   type PersonaRecord,
@@ -246,6 +247,7 @@ function billing(live: SubscriptionSnapshot[] = [], stored: Partial<StoredSubscr
     reconciled: 0,
     started: [] as string[],
     beforeSave: undefined as (() => void) | undefined,
+    afterSync: undefined as (() => Promise<void>) | undefined,
   };
   const store: BillingStore = {
     seen: async (id) => seen.has(id),
@@ -262,6 +264,7 @@ function billing(live: SubscriptionSnapshot[] = [], stored: Partial<StoredSubscr
     },
     reconcile: async () => void (state.reconciled += 1),
     notifyStarted: async (_userId, plan) => void state.started.push(plan),
+    afterSync: async () => state.afterSync?.(),
   };
   const lookup = (id: string) => (id === "price_pro" ? "pro" : id === "price_ultra" ? "ultra" : null);
   let n = 0;
@@ -283,6 +286,24 @@ describe("stripe webhooks", () => {
     assert.equal(plan(), "pro");
     assert.equal(state.saves, 1);
     assert.equal(state.reconciled, 1);
+  });
+
+  it("asks Stripe to send the event again when a disabled account could not be canceled", async () => {
+    const { state, send } = billing([sub("sub_1", "active")]);
+    let tries = 0;
+    state.afterSync = async () => {
+      tries += 1;
+      if (tries === 1) throw new Error("Stripe is down");
+    };
+    await assert.rejects(send("invoice.paid", "evt_9"));
+    assert.equal(await send("invoice.paid", "evt_9"), "ok");
+    assert.equal(await send("invoice.paid", "evt_9"), "duplicate");
+    assert.equal(tries, 2);
+  });
+
+  it("knows which stored states still have a subscription behind them", () => {
+    for (const status of ["active", "trialing", "past_due", "unpaid", "incomplete", "paused"]) assert.equal(subscriptionRunning(status), true, status);
+    for (const status of ["none", "canceled", "incomplete_expired"]) assert.equal(subscriptionRunning(status), false, status);
   });
 
   it("does not drop the paid plan when a renewal payment fails", async () => {

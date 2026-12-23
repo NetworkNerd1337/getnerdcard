@@ -1,7 +1,7 @@
 import { handleBillingEvent, type BillingEvent } from "@/lib/card-policy";
 import { dbBillingStore } from "@/lib/billing-store";
 import { planForPrice } from "@/lib/plan";
-import { stripe } from "@/lib/billing";
+import { stopIfDisabled, stripe } from "@/lib/billing";
 import { logStripeError } from "@/lib/stripe-error";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ received: false }, { status: 400 });
   }
   try {
-    await handleBillingEvent(mapEvent(event), dbBillingStore(client), (priceId) => planForPrice(priceId));
+    await handleBillingEvent(mapEvent(event), { ...dbBillingStore(client), afterSync: stopIfDisabled }, (priceId) => planForPrice(priceId));
   } catch (error) {
     logStripeError(error, "webhook");
     return Response.json({ received: false }, { status: 500 });

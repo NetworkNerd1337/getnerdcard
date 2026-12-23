@@ -160,6 +160,8 @@ export const reservedUsernames = mysqlTable("reserved_usernames", {
   name: varchar("name", { length: 30 }).primaryKey(),
   reason: varchar("reason", { length: 255 }).notNull().default(""),
   isSystem: tinyint("is_system").notNull().default(0),
+  /** Set on a name this person used before. Only they can take it back. */
+  userId: char("user_id", { length: 36 }),
 });
 
 export const appSecrets = mysqlTable("app_secrets", {

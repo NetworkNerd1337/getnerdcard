@@ -20,7 +20,8 @@ On a user's page:
 | Action | What it does |
 | --- | --- |
 | **Save** | Changes the email, username, names, role, subscription, and status. The names go to the default persona. |
-| **Disable** / **Enable** | A disabled user cannot sign in, and their cards answer "not found". It does **not** cancel a paid subscription. Cancel that in Stripe if it should end. |
+| **Disable** / **Enable** | A disabled user cannot sign in, and their cards answer "not found". Disabling also cancels a paid subscription in Stripe right away, without a refund, and voids unpaid invoices. Enabling does not bring the subscription back. The person can buy a plan again, or you can give them a complimentary one. |
+| **Cancel subscription** | Only on a disabled account that Stripe may still charge, for example because Stripe did not answer. **Overview** lists these accounts when there are any. |
 | **Force password reset** | Removes the password, signs the user out, and emails a link to choose a new one. |
 | **Clear MFA** | Turns two-factor authentication off, for someone who lost their phone. Make sure that you are talking to the account's owner first. |
 | **Mark email verified** | Confirms the address without the email link. |
@@ -41,6 +42,8 @@ On a user's page:
 ## Reserved names
 
 Nobody can choose a reserved name as a username. Built-in names protect the pages of the app and cannot be released. Names that you add come first in the list. If a user already has a name that you reserve, they keep it until they change it.
+
+**Earlier usernames** are in the list too. When someone changes their username, the old one stays reserved, so that links and QR codes that are already out never open a stranger's card. Only that person can take it back. They can hold up to 5. When **you** change a username, nobody can take the old one, not even the person who had it. **Release** makes a name free for everyone.
 
 ## Audit log
 

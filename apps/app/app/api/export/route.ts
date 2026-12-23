@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { formerUsernames } from "@/lib/accounts";
 import { statsFor } from "@/lib/analytics";
 import { listCards, storedPlan } from "@/lib/cards";
 import { getDb } from "@/lib/db";
@@ -39,11 +40,12 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.redirect(new URL("/login?next=/dashboard/privacy", process.env.APP_URL || "http://127.0.0.1:3001"));
   const user = session.user;
-  const [cards, plan] = await Promise.all([listCards(user.id), storedPlan(user.id)]);
+  const [cards, plan, earlier] = await Promise.all([listCards(user.id), storedPlan(user.id), formerUsernames(user.id)]);
   const data = {
     id: user.id,
     email: user.email,
     username: user.username,
+    earlierUsernames: earlier,
     role: user.role,
     status: user.status,
     bootstrapKind: user.bootstrapKind,

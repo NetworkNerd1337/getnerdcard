@@ -24,7 +24,7 @@ An NFC tag works too. Write your card's link to the tag with any NFC app. NerdCa
 
 - **Photo**: choose a JPEG, PNG, or WebP file, set the zoom, and press **Save photo**.
 - **What visitors see**: each field has a checkbox near the end of the form. Email, location, and postal address start hidden. **Public profile visible** hides or shows the whole card.
-- **Username**: your public link ends in it. If you change it, links, QR codes, and NFC tags that you already shared stop working.
+- **Username**: your public link ends in it. If you change it, links, QR codes, and NFC tags that you already shared stop working. Nobody else can take the old name, and you can go back to it. Up to 5 earlier names stay reserved for you. They become free when you delete your account.
 - **Save contact**: visitors download a contact file with the fields, photo, and links that your card shows.
 
 ## More than one persona
@@ -46,7 +46,6 @@ If your plan ends or gets smaller, the default persona stays public and the extr
 - **Cancel**: press **Cancel or manage**. Stripe's page opens. You keep the plan until the end of the period you paid for. Choose **Keep** in Plans & billing before that day to stay.
 - **Invoices and payment cards** are on the same Stripe page.
 - **A payment did not go through**: Stripe tries a card again for a while, and you keep the plan in the meantime. Change your card or pay the invoice under **Cancel or manage**. You can change the plan again after that. If no payment succeeds, the plan ends.
-- **Pause**, where Stripe's page offers it: the paid plan is off during the pause. Stripe resumes it and charges you again on the date in Plans & billing. Choosing another plan before the pause starts removes the pause.
 
 ## Analytics
 

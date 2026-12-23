@@ -98,6 +98,7 @@ export function AdminEditForm({
             <option value="disabled">Disabled</option>
           </select>
         </label>
+        <p className="text-sm text-nc-muted">Disabled signs the person out, hides their cards, and cancels a paid subscription in Stripe right away, without a refund. Active does not bring the subscription back.</p>
         {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
         <button className="btn btn-primary w-fit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
       </form>

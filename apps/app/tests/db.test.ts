@@ -149,6 +149,36 @@ describe("database behavior", { skip }, () => {
     assert.equal((await cards.listCards(user.id)).length, 2);
   });
 
+  it("keeps an earlier username for its owner, up to the limit, and frees it with the account", async () => {
+    const { formerUsernames, swapUsername, usernameAvailable } = await import("../lib/accounts");
+    const { FORMER_USERNAMES_MAX } = await import("../lib/constants");
+    const user = await makeUser();
+    const other = await makeUser();
+    const swap = async (next: string, by: "owner" | "admin" = "owner") => (await db.getDb()).transaction((tx) => swapUsername(tx, user.id, next, by));
+    const name = (n: number) => `${user.username.slice(0, 20)}-${n}`;
+    assert.equal(await swap(name(1)), "ok");
+    assert.deepEqual(await formerUsernames(user.id), [user.username]);
+    assert.deepEqual(await usernameAvailable(user.username, other.id), { ok: false, reason: "reserved" });
+    assert.deepEqual(await usernameAvailable(user.username), { ok: false, reason: "reserved" });
+    assert.equal((await usernameAvailable(user.username, user.id)).ok, true);
+    // Going back gives up nothing: the name in between is reserved instead.
+    assert.equal(await swap(user.username), "ok");
+    assert.deepEqual(await formerUsernames(user.id), [name(1)]);
+    for (let n = 2; n <= FORMER_USERNAMES_MAX; n += 1) assert.equal(await swap(name(n)), "ok");
+    assert.equal((await formerUsernames(user.id)).length, FORMER_USERNAMES_MAX);
+    assert.equal(await swap(name(99)), "limit");
+    assert.equal((await usernameAvailable(name(99))).ok, true);
+    assert.equal(await swap(user.username), "ok");
+    assert.equal((await formerUsernames(user.id)).length, FORMER_USERNAMES_MAX);
+    // After an administrator's change, not even the person who had the name can take it.
+    assert.equal(await swap(name(50), "admin"), "ok");
+    assert.deepEqual(await usernameAvailable(user.username, user.id), { ok: false, reason: "reserved" });
+    const pool = await db.getPool();
+    await pool.query("DELETE FROM users WHERE id = ?", [user.id]);
+    assert.equal((await usernameAvailable(name(1))).ok, true);
+    await pool.query("DELETE FROM reserved_usernames WHERE name = ?", [user.username]);
+  });
+
   it("accepts an email link once and a backup code once, even at the same moment", async () => {
     const { consumeToken, issueToken } = await import("../lib/tokens");
     const { spendBackupCode } = await import("../lib/second-factor");

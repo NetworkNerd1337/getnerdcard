@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { swapUsername } from "@/lib/accounts";
 import { CARD_COOKIE } from "@/lib/constants";
 import { idsToDeactivate, idsToReactivate, nextSlug, personasToDelete, slugifyCard, type CardSlot } from "@/lib/card-policy";
 import { getDb, type Database } from "@/lib/db";
@@ -172,6 +173,7 @@ export type AccountEdit = {
 export async function saveAccountEdit(user: UserRow, edit: AccountEdit): Promise<{ id: string; name: string }[]> {
   return (await getDb()).transaction(async (tx) => {
     await lockOwner(tx, user.id);
+    await swapUsername(tx, user.id, edit.account.username, "admin");
     await tx.update(users).set({
       ...edit.account,
       ...edit.names,

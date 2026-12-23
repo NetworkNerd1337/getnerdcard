@@ -1,8 +1,8 @@
 export const SUPPORT_EMAIL = "support@getnerdcard.com";
 export const OPERATOR_NAME = "Ryan Huff";
 export const OPERATOR_BRAND = "NetworkNerd1337";
-export const TERMS_VERSION = "2026-12-12";
-export const EFFECTIVE_DATE = "December 12, 2026";
+export const TERMS_VERSION = "2026-12-23";
+export const EFFECTIVE_DATE = "December 23, 2026";
 
 export type LegalSection = { heading: string; body: string[] };
 
@@ -25,7 +25,9 @@ export const legalPages: LegalPage[] = [
       {
         heading: "What we collect",
         body: [
-          "Account data: email address, username, password hash, and the time you accepted these terms.",
+          "Account data: email address, username, usernames you had before, password hash, and the time you accepted these terms.",
+          "Security records: the IP address and browser used for each sign-in and account change, so that you and we can spot misuse. The security log is kept when an account is deleted.",
+          "Support messages: your name, email address, and what you write.",
           "Card content you choose to publish: name, title, company, photo, contact details, social links, and theme. Public fields are visible to anyone with the link.",
           "Analytics on card views, contact saves, and link taps. We store a hash of the visitor IP and user agent, not the raw IP, so we can count unique views.",
           "Payment data is handled by Stripe. NerdCard does not receive, store, or log your full card number, CVC, or magnetic-stripe data. We store Stripe customer, subscription, and price ids, plus subscription status. Brand, last four digits, and expiry are read from Stripe when we show the billing page and are not saved in our database.",
@@ -81,7 +83,7 @@ export const legalPages: LegalPage[] = [
       },
       {
         heading: "Acceptable use",
-        body: ["Follow the Acceptable Use page. We may suspend an account that breaks it."],
+        body: ["Follow the Acceptable Use page. We may suspend an account that breaks it. If we do, its paid plan is canceled right away and does not renew."],
       },
     ],
   },

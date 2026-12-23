@@ -1,7 +1,8 @@
 import Stripe from "stripe";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { chargedMethod, dbBillingStore, isCanceling, paymentOwed, pauseOf, type PlanPause } from "@/lib/billing-store";
-import { subscriptionEnded, syncSubscription } from "@/lib/card-policy";
+import { findUserById } from "@/lib/accounts";
+import { subscriptionEnded, subscriptionRunning, syncSubscription } from "@/lib/card-policy";
 import { reconcileUserCards, subscriptionRow } from "@/lib/cards";
 import { getDb } from "@/lib/db";
 import { PRICE_FALLBACK, planForPrice, priceEnv, stripeConfigured, stripeGrantsPlan, type PlanId } from "@/lib/plan";
@@ -159,8 +160,8 @@ export async function updateCustomerEmail(userId: string, email: string): Promis
 }
 
 /**
- * Ends every subscription before an account is deleted. Without this, Stripe keeps charging someone who
- * can no longer sign in to cancel. False means Stripe did not confirm, and the account must stay.
+ * Ends every subscription of an account that is being deleted or disabled. Without this, Stripe keeps
+ * charging someone who can no longer sign in to cancel. False means that Stripe did not confirm.
  */
 export async function cancelAllSubscriptions(userId: string): Promise<boolean> {
   const row = await subscriptionRow(userId);
@@ -172,13 +173,51 @@ export async function cancelAllSubscriptions(userId: string): Promise<boolean> {
     for (const subscription of list.data) {
       if (!subscriptionEnded(subscription.status)) await cancelNow(client, subscription.id);
     }
+    await voidOverdue(client, row.stripeCustomerId);
     return true;
   } catch (error) {
     // A test key cannot see a live customer. That customer may still be paying.
     if (isStripeResourceMissing(error) && !isLiveObject(error)) return true;
-    logStripeError(error, "cancel-for-deletion");
+    logStripeError(error, "cancel-all");
     return false;
   }
+}
+
+/**
+ * Canceling leaves an overdue renewal open. Nobody should pay for a plan that is gone, so it is voided.
+ * The subscription has already ended here, and Stripe does not charge for it again even when this fails.
+ */
+async function voidOverdue(client: Stripe, customer: string): Promise<void> {
+  try {
+    const open = await client.invoices.list({ customer, status: "open", limit: 100 });
+    for (const invoice of open.data) {
+      if (invoice.id && invoice.parent?.type === "subscription_details") await client.invoices.voidInvoice(invoice.id);
+    }
+  } catch (error) {
+    logStripeError(error, "void-overdue");
+  }
+}
+
+/** Ends the paid plan of a disabled account. False means that Stripe did not confirm, and it may still charge. */
+export async function stopPayments(userId: string): Promise<boolean> {
+  if (!(await cancelAllSubscriptions(userId))) return false;
+  try {
+    // The webhook brings the same news a moment later. The page that opens next should have it already.
+    if ((await subscriptionRow(userId))?.stripeCustomerId) await syncFromStripe(userId);
+  } catch (error) {
+    logStripeError(error, "sync-after-cancel");
+  }
+  return true;
+}
+
+/**
+ * Runs after every webhook. A payment that was already on its way, or a cancellation that Stripe did not
+ * confirm, must not leave a disabled account paying. When it fails, Stripe sends the event again.
+ */
+export async function stopIfDisabled(userId: string): Promise<void> {
+  const [user, row] = await Promise.all([findUserById(userId), subscriptionRow(userId)]);
+  if (user?.status !== "disabled" || !row || !subscriptionRunning(row.status)) return;
+  if (!(await stopPayments(userId))) throw new Error("the subscription of a disabled account was not canceled");
 }
 
 /** Cancels at once. A subscription that ended a moment ago, on its own or in another tab, counts as done. */
