@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SecurityPanel } from "@/components/security-panel";
-import { revokeSession } from "@/lib/session";
+import { revokeSessionAction } from "@/lib/actions/auth";
 import { getSession, listSessions } from "@/lib/session";
 import { auditEvents } from "@/lib/schema";
 import { getDb } from "@/lib/db";
@@ -24,10 +24,8 @@ export default async function SecurityPage() {
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-nc-line pb-2">
               <span>{item.userAgent || "Unknown device"} · {item.ip || "unknown IP"} · {item.id === session.session.id ? "This device" : item.lastSeenAt}</span>
               {item.id === session.session.id ? null : (
-                <form action={async () => {
-                  "use server";
-                  await revokeSession(item.id);
-                }}>
+                <form action={revokeSessionAction}>
+                  <input type="hidden" name="session" value={item.id} />
                   <button className="btn btn-ghost">Revoke</button>
                 </form>
               )}

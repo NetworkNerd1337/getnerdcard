@@ -9,7 +9,7 @@ export const metadata = { title: "Users" };
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string }> }) {
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 80);
-  const page = Math.max(1, Number(sp.page || 1) || 1);
+  const page = Math.max(1, Math.trunc(Number(sp.page || 1)) || 1);
   const filters = [];
   if (sp.role === "admin" || sp.role === "user") filters.push(eq(users.role, sp.role));
   if (sp.status === "active" || sp.status === "disabled") filters.push(eq(users.status, sp.status));
@@ -26,6 +26,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     ? await db.select({ userId: cards.userId, n: sql<number>`count(*)` }).from(cards).where(inArray(cards.userId, ids)).groupBy(cards.userId)
     : [];
   const catalog = planCatalog();
+  const pageHref = (to: number) => {
+    const params = new URLSearchParams({ page: String(to) });
+    if (q) params.set("q", q);
+    if (sp.role) params.set("role", sp.role);
+    if (sp.status) params.set("status", sp.status);
+    return `?${params}`;
+  };
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -75,8 +82,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </table>
       </div>
       <div className="mt-4 flex gap-3 text-sm">
-        {page > 1 ? <Link href={`?page=${page - 1}&q=${encodeURIComponent(q)}`}>Previous</Link> : null}
-        {rows.length === 20 ? <Link href={`?page=${page + 1}&q=${encodeURIComponent(q)}`}>Next</Link> : null}
+        {page > 1 ? <Link href={pageHref(page - 1)}>Previous</Link> : null}
+        {rows.length === 20 ? <Link href={pageHref(page + 1)}>Next</Link> : null}
       </div>
     </div>
   );

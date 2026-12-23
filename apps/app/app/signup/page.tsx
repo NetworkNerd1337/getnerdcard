@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import { signupAction } from "@/lib/actions/auth";
 import type { ActionState } from "@/lib/action-state";
@@ -12,6 +12,7 @@ export default function SignupPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [hint, setHint] = useState("");
+  const latest = useRef("");
   return (
     <main id="content" className="page-shell mx-auto w-full max-w-md">
       <h1 className="page-title">Create your card</h1>
@@ -34,10 +35,14 @@ export default function SignupPage() {
             onChange={async (e) => {
               const value = e.target.value;
               setUsername(value);
-              if (value.length < 3) return setHint("");
-              const res = await fetch(`/api/username?name=${encodeURIComponent(value)}`);
-              const data = (await res.json()) as { available?: boolean; reason?: string };
-              setHint(data.available ? "Available" : data.reason === "reserved" ? "Reserved" : "Unavailable");
+              latest.current = value;
+              setHint("");
+              if (value.length < 3) return;
+              const res = await fetch(`/api/username?name=${encodeURIComponent(value)}`).catch(() => null);
+              const data = (await res?.json().catch(() => null)) as { available?: boolean; reason?: string } | null;
+              // Answers can come back out of order. Only the one for the current text counts.
+              if (!data || latest.current !== value || data.reason === "limited") return;
+              setHint(data.available ? "Available" : data.reason === "reserved" ? "Reserved" : data.reason === "invalid" ? "Use letters, numbers, and single hyphens" : "Unavailable");
             }}
           />
         </label>

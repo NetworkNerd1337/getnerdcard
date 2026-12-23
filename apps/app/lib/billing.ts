@@ -1,10 +1,12 @@
 import Stripe from "stripe";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { dbBillingStore, isCanceling } from "@/lib/billing-store";
+import { subscriptionEnded, syncSubscription } from "@/lib/card-policy";
 import { reconcileUserCards, subscriptionRow } from "@/lib/cards";
 import { getDb } from "@/lib/db";
-import { PRICE_FALLBACK, priceEnv, stripeConfigured, type PlanId } from "@/lib/plan";
+import { PRICE_FALLBACK, planForPrice, priceEnv, stripeConfigured, stripeGrantsPlan, type PlanId } from "@/lib/plan";
 import { subscriptions, type UserRow } from "@/lib/schema";
-import { isStripeResourceMissing, logStripeError } from "@/lib/stripe-error";
+import { isLiveObject, isPaymentRefused, isStripeResourceMissing, logStripeError } from "@/lib/stripe-error";
 import { appUrl } from "@/lib/time";
 
 let stripeClient: Stripe | null = null;
@@ -12,7 +14,7 @@ let stripeClient: Stripe | null = null;
 export function stripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return null;
-  if (!stripeClient) stripeClient = new Stripe(key);
+  if (!stripeClient) stripeClient = new Stripe(key, { timeout: 20_000, maxNetworkRetries: 2 });
   return stripeClient;
 }
 
@@ -79,122 +81,223 @@ export async function clearStaleStripe(userId: string): Promise<void> {
   await reconcileUserCards(userId);
 }
 
-/**
- * If the stored customer or subscription does not exist for the current secret key,
- * clear it and return true. Other Stripe errors are logged and left in place.
- */
-export async function dropStaleStripeLink(userId: string): Promise<boolean> {
+/** Copies the customer's current subscription from Stripe into the database. */
+export async function syncFromStripe(userId: string, options: Stripe.RequestOptions = {}): Promise<void> {
   const client = stripe();
+  if (client) await syncSubscription(userId, dbBillingStore(client, options), (priceId) => planForPrice(priceId));
+}
+
+const REFRESH_MS = 15 * 60 * 1000;
+const refreshedAt = new Map<string, number>();
+
+/**
+ * Catches a missed webhook without calling Stripe on every page view. `force` skips the wait.
+ * A Stripe outage is logged, and the page renders from the stored plan.
+ */
+export async function refreshSubscription(userId: string, force = false): Promise<void> {
+  const last = refreshedAt.get(userId) ?? 0;
+  if (!force && Date.now() - last < REFRESH_MS) return;
+  if (refreshedAt.size > 5000) refreshedAt.clear();
+  refreshedAt.set(userId, Date.now());
   const row = await subscriptionRow(userId);
-  if (!client || !row || (!row.stripeCustomerId && !row.stripeSubscriptionId)) return false;
   try {
-    if (row.stripeCustomerId) {
-      const customer = await client.customers.retrieve(row.stripeCustomerId);
-      if ("deleted" in customer && customer.deleted) {
-        await clearStaleStripe(userId);
-        return true;
-      }
-    }
-    if (row.stripeSubscriptionId) await client.subscriptions.retrieve(row.stripeSubscriptionId);
-    return false;
+    if (row?.stripeCustomerId) await syncFromStripe(userId, { timeout: 5000, maxNetworkRetries: 0 });
+    // No Stripe customer means a free, complimentary, or admin-set plan. Its paused personas still need checking.
+    else await reconcileUserCards(userId);
   } catch (error) {
-    if (!isStripeResourceMissing(error)) {
-      logStripeError(error, "stripe-link");
-      return false;
-    }
-    logStripeError(error, "stale-stripe-id");
-    await clearStaleStripe(userId);
-    return true;
+    logStripeError(error, "refresh");
   }
 }
 
+/** Clears a customer id that does not exist for the current secret key. Returns the id that is still good. */
+async function currentCustomer(client: Stripe, userId: string): Promise<string | null> {
+  const row = await subscriptionRow(userId);
+  if (!row?.stripeCustomerId) return null;
+  try {
+    const customer = await client.customers.retrieve(row.stripeCustomerId);
+    if (!("deleted" in customer && customer.deleted)) return customer.id;
+  } catch (error) {
+    if (!isStripeResourceMissing(error)) throw error;
+    logStripeError(error, "stale-stripe-id");
+  }
+  await clearStaleStripe(userId);
+  return null;
+}
+
+/**
+ * Ends every subscription before an account is deleted. Without this, Stripe keeps charging someone who
+ * can no longer sign in to cancel. False means Stripe did not confirm, and the account must stay.
+ */
+export async function cancelAllSubscriptions(userId: string): Promise<boolean> {
+  const row = await subscriptionRow(userId);
+  if (!row?.stripeCustomerId) return true;
+  const client = stripe();
+  if (!client) return !stripeGrantsPlan(row.status) || row.stripePlan === "free";
+  try {
+    const list = await client.subscriptions.list({ customer: row.stripeCustomerId, status: "all", limit: 100 });
+    for (const subscription of list.data) {
+      if (!subscriptionEnded(subscription.status)) await cancelNow(client, subscription.id);
+    }
+    return true;
+  } catch (error) {
+    // A test key cannot see a live customer. That customer may still be paying.
+    if (isStripeResourceMissing(error) && !isLiveObject(error)) return true;
+    logStripeError(error, "cancel-for-deletion");
+    return false;
+  }
+}
+
+/** Cancels at once. A subscription that ended a moment ago, on its own or in another tab, counts as done. */
+async function cancelNow(client: Stripe, id: string): Promise<void> {
+  try {
+    await client.subscriptions.cancel(id);
+  } catch (error) {
+    if (!isStripeResourceMissing(error)) throw error;
+  }
+}
+
+const EXPAND_SECRET = ["latest_invoice.confirmation_secret"];
+
+/** Only an open invoice can be paid. A paid invoice still carries its old secret. */
 function clientSecretOf(subscription: Stripe.Subscription): string | null {
   const invoice = subscription.latest_invoice;
-  if (!invoice || typeof invoice === "string") return null;
+  if (!invoice || typeof invoice === "string" || invoice.status !== "open") return null;
   return invoice.confirmation_secret?.client_secret ?? null;
 }
 
-async function rememberCustomer(userId: string, customerId: string): Promise<void> {
+async function createCustomer(client: Stripe, user: UserRow): Promise<string> {
+  const customer = await client.customers.create({ email: user.email, metadata: { userId: user.id } });
   const db = await getDb();
   const now = sql`UTC_TIMESTAMP(3)`;
-  await db.insert(subscriptions).values({
-    userId,
-    stripePlan: "free",
-    status: "none",
-    stripeCustomerId: customerId,
-    updatedAt: now,
-  }).onDuplicateKeyUpdate({ set: { stripeCustomerId: customerId, updatedAt: now } });
+  await db.insert(subscriptions).values({ userId: user.id, updatedAt: now }).onDuplicateKeyUpdate({ set: { userId: user.id } });
+  // Two tabs can get here together. The first customer saved wins, so both tabs pay into the same one.
+  await db
+    .update(subscriptions)
+    .set({ stripeCustomerId: customer.id, updatedAt: now })
+    .where(and(eq(subscriptions.userId, user.id), isNull(subscriptions.stripeCustomerId)));
+  return (await subscriptionRow(user.id))?.stripeCustomerId ?? customer.id;
 }
 
-export async function beginCheckout(
-  user: UserRow,
-  plan: Exclude<PlanId, "free">,
-  interval: "month" | "year",
-): Promise<{ clientSecret: string | null } | { error: string }> {
+/**
+ * Ends a first payment that was never finished. The invoice is voided first, so an old tab can no longer
+ * pay it. False means the payment went through in the meantime, and the subscription must stay.
+ */
+async function abandon(client: Stripe, subscription: Stripe.Subscription): Promise<boolean> {
+  const invoice = subscription.latest_invoice;
+  if (invoice && typeof invoice !== "string" && invoice.id && invoice.status === "open") {
+    try {
+      await client.invoices.voidInvoice(invoice.id);
+    } catch (error) {
+      logStripeError(error, "void-abandoned-invoice");
+    }
+  }
+  const latest = await client.subscriptions.retrieve(subscription.id);
+  if (stripeGrantsPlan(latest.status)) return false;
+  if (!subscriptionEnded(latest.status)) await cancelNow(client, latest.id);
+  return true;
+}
+
+export type CheckoutResult = { clientSecret: string } | { message: string } | { error: string };
+
+export async function beginCheckout(user: UserRow, plan: Exclude<PlanId, "free">, interval: "month" | "year"): Promise<CheckoutResult> {
   const client = stripe();
   const price = priceEnv(plan, interval);
   if (!client || !stripeConfigured() || !price) return { error: "Coming soon" };
-  await dropStaleStripeLink(user.id);
-  let existing = await subscriptionRow(user.id);
-  let customerId = existing?.stripeCustomerId ?? null;
-  if (!customerId) {
-    const customer = await client.customers.create({ email: user.email, metadata: { userId: user.id } });
-    customerId = customer.id;
-    await rememberCustomer(user.id, customerId);
-    existing = await subscriptionRow(user.id);
-  }
-  if (existing?.stripeSubscriptionId && existing.status !== "canceled" && existing.status !== "incomplete_expired") {
-    try {
-      const current = await client.subscriptions.retrieve(existing.stripeSubscriptionId);
-      const item = current.items.data[0];
-      if (!item) return { error: "Billing is not available yet." };
-      const updated = await client.subscriptions.update(current.id, {
-        items: [{ id: item.id, price }],
-        payment_behavior: "default_incomplete",
-        proration_behavior: "create_prorations",
-        expand: ["latest_invoice.confirmation_secret"],
-        metadata: { userId: user.id, plan },
-      });
-      return { clientSecret: clientSecretOf(updated) };
-    } catch (error) {
-      if (!isStripeResourceMissing(error)) throw error;
-      logStripeError(error, "subscription");
-      await clearStaleStripe(user.id);
-      const customer = await client.customers.create({ email: user.email, metadata: { userId: user.id } });
-      customerId = customer.id;
-      await rememberCustomer(user.id, customerId);
+  const customer = (await currentCustomer(client, user.id)) ?? (await createCustomer(client, user));
+  await syncFromStripe(user.id);
+  const row = await subscriptionRow(user.id);
+
+  if (row?.stripeSubscriptionId && !subscriptionEnded(row.status)) {
+    const current = await client.subscriptions.retrieve(row.stripeSubscriptionId, { expand: EXPAND_SECRET });
+    const item = current.items.data[0];
+    const samePrice = item?.price.id === price;
+    if (stripeGrantsPlan(current.status) && item) {
+      const result = samePrice ? await keepPlan(client, current) : await switchPlan(client, current, item, price, interval, plan, user.id);
+      await syncFromStripe(user.id);
+      return result;
+    }
+    const secret = clientSecretOf(current);
+    if (samePrice && secret) return { clientSecret: secret };
+    if (!(await abandon(client, current))) {
+      await syncFromStripe(user.id);
+      return { message: "Your earlier payment just went through. Refresh the page to see your plan." };
     }
   }
+
   const created = await client.subscriptions.create(
     {
-      customer: customerId,
+      customer,
       items: [{ price }],
       payment_behavior: "default_incomplete",
       payment_settings: { save_default_payment_method: "on_subscription" },
-      expand: ["latest_invoice.confirmation_secret"],
+      expand: EXPAND_SECRET,
       metadata: { userId: user.id, plan },
     },
-    { idempotencyKey: `nerdcard-sub-${user.id}-${plan}-${interval}` },
+    // One new subscription per generation: a double click gets the same one back, and the next purchase
+    // after a cancellation gets a new key instead of a replay of the old subscription.
+    { idempotencyKey: `nerdcard-sub-${customer}-${row?.stripeSubscriptionId ?? "first"}` },
   );
-  return { clientSecret: clientSecretOf(created) };
+  await syncFromStripe(user.id);
+  const secret = clientSecretOf(created);
+  return secret ? { clientSecret: secret } : { message: "Your plan is updating." };
+}
+
+/** Removes a scheduled end, in the form it was set. Empty when none is scheduled. */
+function renewAgain(current: Stripe.Subscription): Pick<Stripe.SubscriptionUpdateParams, "cancel_at" | "cancel_at_period_end"> {
+  if (current.cancel_at_period_end) return { cancel_at_period_end: false };
+  return current.cancel_at ? { cancel_at: "" } : {};
+}
+
+async function keepPlan(client: Stripe, current: Stripe.Subscription): Promise<CheckoutResult> {
+  if (isCanceling(current)) {
+    await client.subscriptions.update(current.id, renewAgain(current));
+    return { message: "Your plan will renew. The cancellation was removed." };
+  }
+  const secret = current.status === "past_due" ? clientSecretOf(current) : null;
+  return secret ? { clientSecret: secret } : { message: "You are already on this plan." };
+}
+
+/**
+ * Moves a paying customer to another price, paid for now. Left to the next invoice, a yearly plan could
+ * run for a year before the difference is due, or end without it. Everything is one request that Stripe
+ * refuses as a whole when the card is declined, so the old plan stays exactly as it was.
+ */
+async function switchPlan(
+  client: Stripe,
+  current: Stripe.Subscription,
+  item: Stripe.SubscriptionItem,
+  price: string,
+  interval: "month" | "year",
+  plan: Exclude<PlanId, "free">,
+  userId: string,
+): Promise<CheckoutResult> {
+  let updated: Stripe.Subscription;
+  try {
+    updated = await client.subscriptions.update(current.id, {
+      ...renewAgain(current),
+      items: [{ id: item.id, price }],
+      payment_behavior: "error_if_incomplete",
+      proration_behavior: "always_invoice",
+      // A new period length starts today. Stripe does not reset the date by itself.
+      ...(item.price.recurring?.interval === interval ? {} : { billing_cycle_anchor: { type: "now" as const } }),
+      expand: ["latest_invoice"],
+      metadata: { userId, plan },
+    });
+  } catch (error) {
+    if (!isPaymentRefused(error)) throw error;
+    logStripeError(error, "switch-plan");
+    return { error: "Your saved payment method was declined or needs approval, so your plan did not change. Update it under Manage payment method, then try again." };
+  }
+  const invoice = updated.latest_invoice;
+  const charged = invoice && typeof invoice !== "string" && invoice.amount_paid > 0;
+  return { message: charged ? "Your plan was changed. The difference was charged to your saved payment method." : "Your plan was changed. Time you already paid for is a credit on your next invoice." };
 }
 
 export async function portalUrl(userId: string): Promise<string | null> {
   const client = stripe();
   if (!client) return null;
-  await dropStaleStripeLink(userId);
-  const row = await subscriptionRow(userId);
-  if (!row?.stripeCustomerId) return null;
-  try {
-    const session = await client.billingPortal.sessions.create({
-      customer: row.stripeCustomerId,
-      return_url: `${appUrl()}/dashboard/billing`,
-    });
-    return session.url;
-  } catch (error) {
-    if (!isStripeResourceMissing(error)) throw error;
-    logStripeError(error, "portal");
-    await clearStaleStripe(userId);
-    return null;
-  }
+  const customer = await currentCustomer(client, userId);
+  if (!customer) return null;
+  const session = await client.billingPortal.sessions.create({ customer, return_url: `${appUrl()}/dashboard/billing?refresh=1` });
+  return session.url;
 }

@@ -4,6 +4,7 @@ export const MFA_COOKIE = "nc_mfa";
 export const IDLE_HOURS = 12;
 export const ABSOLUTE_DAYS = 14;
 export const MFA_MINUTES = 10;
+export const MFA_MAX_ATTEMPTS = 5;
 export const VERIFY_HOURS = 24;
 export const RESET_HOURS = 1;
 export const INVITE_HOURS = 72;
@@ -26,6 +27,6 @@ export const ACCENTS = {
 export type Accent = keyof typeof ACCENTS;
 
 export function accentOf(value: unknown): Accent {
-  if (typeof value === "string" && value in ACCENTS) return value as Accent;
+  if (typeof value === "string" && Object.hasOwn(ACCENTS, value)) return value as Accent;
   return "cyan";
 }

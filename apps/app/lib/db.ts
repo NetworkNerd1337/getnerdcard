@@ -33,7 +33,9 @@ export function dbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): DbConfig 
   };
 }
 
-let pool: Pool | undefined;
+// Next compiles this module into more than one bundle, and again on every edit in development. A pool
+// in a module variable would open ten more connections for each copy until MySQL refuses new ones.
+const shared = globalThis as typeof globalThis & { nerdcardPool?: Pool };
 let database: Database | undefined;
 
 async function ensureReady(): Promise<void> {
@@ -43,12 +45,12 @@ async function ensureReady(): Promise<void> {
 
 export async function getPool(): Promise<Pool> {
   await ensureReady();
-  if (!pool) {
+  if (!shared.nerdcardPool) {
     const cfg = dbConfigFromEnv();
     if (!cfg) {
       throw new Error("Database is not configured. Set DB_HOST, DB_NAME, DB_USER, and DB_PASSWORD, or DATABASE_URL.");
     }
-    pool = mysql.createPool({
+    shared.nerdcardPool = mysql.createPool({
       ...cfg,
       waitForConnections: true,
       connectionLimit: 10,
@@ -58,7 +60,7 @@ export async function getPool(): Promise<Pool> {
       dateStrings: true,
     });
   }
-  return pool;
+  return shared.nerdcardPool;
 }
 
 export async function getDb(): Promise<Database> {

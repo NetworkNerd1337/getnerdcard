@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
-import { usernameAvailable } from "@/lib/accounts";
+import { duplicateKey, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
-import { ACCENTS, RESET_HOURS, VERIFY_HOURS } from "@/lib/constants";
+import { accentOf, VERIFY_HOURS } from "@/lib/constants";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
@@ -15,7 +15,7 @@ import { sendMail } from "@/lib/mail";
 import { notify } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { saveCardImage, saveCardProfile, removeCardImage } from "@/lib/cards";
+import { editableCard, removeCardImage, saveCardImage, saveCardProfile, selectCard } from "@/lib/cards";
 import { users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { SOCIALS, validHttpUrl } from "@/lib/socials";
@@ -53,6 +53,8 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
   const gate = await authed();
   if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
   const user = gate.session.user;
+  const owned = await editableCard(user, String(formData.get("card") || ""));
+  if (!owned.ok) return { error: owned.error };
   const username = await usernameAvailable(String(formData.get("username") || ""), user.id);
   if (!username.ok) return { error: usernameMessage(username.reason) };
   const phones = readJson(formData.get("phones_json"), z.array(phoneSchema).max(6));
@@ -91,7 +93,18 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
     country: String(formData.get("country") || "").trim().slice(0, 80),
   };
   const accent = String(formData.get("accent") || "cyan");
-  const saved = await saveCardProfile(user, {
+  // The username can fail on a name someone took a moment ago, so it is saved before the card.
+  try {
+    await (await getDb()).update(users).set({
+      username: username.value,
+      preferencesJson: { productEmail: formData.get("product_email") === "on" },
+      updatedAt: sql`UTC_TIMESTAMP(3)`,
+    }).where(eq(users.id, user.id));
+  } catch (error) {
+    if (duplicateKey(error) === "username") return { error: usernameMessage("taken") };
+    throw error;
+  }
+  await saveCardProfile(owned.card, {
     firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
     lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
     displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
@@ -104,7 +117,7 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
     phonesJson: cleanPhones,
     websitesJson: cleanSites,
     socialsJson: socials,
-    cardThemeJson: { accent: accent in ACCENTS ? accent : "cyan" },
+    cardThemeJson: { accent: accentOf(accent) },
     publicProfile: formData.get("public_profile") === "on",
     visibilityJson: {
       email: formData.get("vis_email") === "on",
@@ -119,13 +132,8 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
       pronouns: formData.get("vis_pronouns") === "on",
     },
   });
-  if (!saved.ok) return { error: saved.error };
+  await selectCard(user.id, owned.card.id);
   const meta = await requestMeta();
-  await (await getDb()).update(users).set({
-    username: username.value,
-    preferencesJson: { productEmail: formData.get("product_email") === "on" },
-    updatedAt: sql`UTC_TIMESTAMP(3)`,
-  }).where(eq(users.id, user.id));
   await audit({ action: "profile_update", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
   redirect("/dashboard/profile?notice=Profile+saved");
 }
@@ -138,15 +146,20 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = imageKind(bytes);
   if (!mime) return { error: "Use a JPEG, PNG, or WebP under 2 MB." };
-  const saved = await saveCardImage(gate.session.user, mime, bytes);
-  if (!saved.ok) return { error: saved.error };
+  const owned = await editableCard(gate.session.user, String(formData.get("card") || ""));
+  if (!owned.ok) return { error: owned.error };
+  await saveCardImage(owned.card, mime, bytes);
+  await selectCard(gate.session.user.id, owned.card.id);
   redirect("/dashboard/profile?notice=Photo+saved");
 }
 
-export async function removeAvatarAction(): Promise<void> {
+export async function removeAvatarAction(formData: FormData): Promise<void> {
   const gate = await authed();
   if (!gate.session) return;
-  await removeCardImage(gate.session.user);
+  const owned = await editableCard(gate.session.user, String(formData.get("card") || ""));
+  if (!owned.ok) redirect(`/dashboard/profile?notice=${encodeURIComponent(owned.error)}`);
+  await removeCardImage(owned.card);
+  await selectCard(gate.session.user.id, owned.card.id);
   redirect("/dashboard/profile?notice=Photo+removed");
 }
 
@@ -203,12 +216,19 @@ export async function confirmEmailChangeAction(formData: FormData): Promise<void
   const email = normalizeEmail(consumed.payload || "");
   if (!email) redirect("/dashboard/profile?notice=Link+invalid+or+expired");
   const previous = gate.session.user.email;
-  await (await getDb()).update(users).set({
-    email,
-    pendingEmail: null,
-    emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
-    updatedAt: sql`UTC_TIMESTAMP(3)`,
-  }).where(eq(users.id, gate.session.user.id));
+  let taken = false;
+  try {
+    await (await getDb()).update(users).set({
+      email,
+      pendingEmail: null,
+      emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
+      updatedAt: sql`UTC_TIMESTAMP(3)`,
+    }).where(eq(users.id, gate.session.user.id));
+  } catch (error) {
+    if (duplicateKey(error) !== "email") throw error;
+    taken = true;
+  }
+  if (taken) redirect("/dashboard/profile?notice=Another+account+now+uses+that+email");
   await notify({ email: previous }, "Your NerdCard email changed", [`Your sign-in email is now ${email}.`]);
   await audit({ action: "email_change_complete", userId: gate.session.user.id });
   redirect("/dashboard/profile?notice=Email+updated");
@@ -224,22 +244,14 @@ export async function deleteAccountAction(_prev: ActionState, formData: FormData
     const { countActiveAdmins } = await import("@/lib/accounts");
     if ((await countActiveAdmins(user.id)) < 1) return { error: "Add another admin before deleting this account." };
   }
+  const { cancelAllSubscriptions } = await import("@/lib/billing");
+  if (!(await cancelAllSubscriptions(user.id))) {
+    return { error: "We could not cancel your subscription with Stripe, so the account was not deleted. Try again in a few minutes." };
+  }
   const meta = await requestMeta();
   await audit({ action: "account_deleted", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
   await (await getDb()).delete(users).where(eq(users.id, user.id));
   const { clearSessionCookie } = await import("@/lib/session");
   await clearSessionCookie();
   redirect("/?notice=Account+deleted");
-}
-
-export async function requestResetFromSecurity(): Promise<void> {
-  const session = await getSession();
-  if (!session) redirect("/login");
-  const raw = await issueToken({ userId: session.user.id, purpose: "password_reset", hours: RESET_HOURS });
-  const { resetLink } = await import("@/lib/tokens");
-  await sendMail({
-    to: session.user.email,
-    subject: "Reset your NerdCard password",
-    text: `Reset your password:\n\n${resetLink(raw)}`,
-  });
 }

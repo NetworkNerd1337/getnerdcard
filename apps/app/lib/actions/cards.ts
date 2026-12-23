@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { assertSameOrigin } from "@/lib/http";
-import { accountPlan, createCard, listCards, selectCard, setDefaultCard } from "@/lib/cards";
+import { createCard, selectCard, setDefaultCard } from "@/lib/cards";
 import { getSession } from "@/lib/session";
 
 async function owner() {
@@ -18,7 +18,9 @@ export async function createCardAction(formData: FormData): Promise<void> {
   if (!gate.session) return;
   const label = String(formData.get("label") || "Card");
   const created = await createCard(gate.session.user.id, label);
-  if (!created.ok) redirect("/dashboard/billing?notice=Upgrade+to+add+another+card");
+  if (!created.ok && created.reason === "limit") redirect("/dashboard/billing?notice=Upgrade+to+add+another+card");
+  if (!created.ok) redirect("/dashboard?notice=Could+not+create+that+persona.+Try+another+name.");
+  await selectCard(gate.session.user.id, created.card.id);
   redirect("/dashboard/profile?notice=Persona+created");
 }
 
@@ -32,11 +34,8 @@ export async function selectCardAction(formData: FormData): Promise<void> {
 export async function setDefaultCardAction(formData: FormData): Promise<void> {
   const gate = await owner();
   if (!gate.session) return;
-  const ok = await setDefaultCard(gate.session.user.id, String(formData.get("card") || ""));
+  const id = String(formData.get("card") || "");
+  const ok = await setDefaultCard(gate.session.user.id, id);
+  if (ok) await selectCard(gate.session.user.id, id);
   redirect(ok ? "/dashboard?notice=Public+card+updated" : "/dashboard?notice=That+persona+was+not+found");
-}
-
-export async function cardLimitState(userId: string): Promise<{ count: number; limit: number; atLimit: boolean }> {
-  const [plan, rows] = await Promise.all([accountPlan(userId), listCards(userId)]);
-  return { count: rows.length, limit: plan.limit, atLimit: rows.length >= plan.limit };
 }

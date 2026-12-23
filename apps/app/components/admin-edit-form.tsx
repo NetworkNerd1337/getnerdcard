@@ -5,7 +5,11 @@ import { createPortal } from "react-dom";
 import { deleteUserAction, updateUserAction } from "@/lib/actions/admin";
 import { personasToDelete, type PersonaRecord } from "@/lib/card-policy";
 import type { ActionState } from "@/lib/action-state";
+import { keepFields } from "@/lib/keep-fields";
 import type { UserRow } from "@/lib/schema";
+
+/** Named fields only. A whole user row would send the password hash and authenticator secret to the browser. */
+export type EditableUser = Pick<UserRow, "id" | "email" | "username" | "displayName" | "firstName" | "lastName" | "role" | "status">;
 
 export type PlanChoice = "standard" | "pro" | "ultra";
 
@@ -29,7 +33,7 @@ export function AdminEditForm({
   action = updateUserAction,
   deleteAction = deleteUserAction,
 }: {
-  user: UserRow;
+  user: EditableUser;
   subscription: SubscriptionEditor;
   action?: typeof updateUserAction;
   deleteAction?: typeof deleteUserAction;
@@ -51,9 +55,14 @@ export function AdminEditForm({
         action={formAction}
         className="panel grid gap-3 p-5"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          if (confirmRef.current?.value === "yes") return;
-          const extras = personasToDelete(subscription.personas, allowanceFor(choice, subscription));
-          if (!extras.length) return;
+          const confirmed = confirmRef.current?.value === "yes";
+          const extras = choice === subscription.value ? [] : personasToDelete(subscription.personas, allowance);
+          if (confirmed || !extras.length) {
+            keepFields(formAction)(event);
+            // One answer covers one save. A later change of plan has to ask again.
+            if (confirmRef.current) confirmRef.current.value = "";
+            return;
+          }
           event.preventDefault();
           setDoomed(extras);
           setOpen(true);
@@ -89,7 +98,7 @@ export function AdminEditForm({
             <option value="disabled">Disabled</option>
           </select>
         </label>
-        {state.error ? <p className="text-sm text-nc-danger">{state.error}</p> : null}
+        {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
         <button className="btn btn-primary w-fit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
       </form>
       {mounted && open
@@ -141,6 +150,7 @@ export function AdminEditForm({
       <form action={removeAction} className="panel space-y-3 p-5">
         <input type="hidden" name="id" value={user.id} />
         <h2 className="font-semibold">Delete user</h2>
+        <p className="text-sm text-nc-muted">Deletes every card and photo. A paid subscription is canceled in Stripe right away, without a refund.</p>
         <input className="field" name="confirm" placeholder={`Type ${user.username}`} />
         {remove.error ? <p className="text-sm text-nc-danger">{remove.error}</p> : null}
         <button className="btn btn-danger" disabled={removePending}>Delete</button>

@@ -63,6 +63,14 @@ export async function revokeSession(sessionId: string): Promise<void> {
   await (await getDb()).update(sessions).set({ revokedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(sessions.id, sessionId));
 }
 
+export async function revokeOwnSession(userId: string, sessionId: string): Promise<boolean> {
+  const [result] = await (await getDb())
+    .update(sessions)
+    .set({ revokedAt: sql`UTC_TIMESTAMP(3)` })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+  return result.affectedRows === 1;
+}
+
 export async function revokeAllSessions(userId: string, exceptId?: string): Promise<void> {
   const db = (await getDb());
   if (exceptId) {

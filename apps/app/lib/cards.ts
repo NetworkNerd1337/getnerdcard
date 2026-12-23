@@ -1,9 +1,8 @@
 import { cookies } from "next/headers";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { CARD_COOKIE } from "@/lib/constants";
-import { idsToDeactivate, nextSlug, slugifyCard, type CardSlot } from "@/lib/card-policy";
-import { getDb } from "@/lib/db";
-import { personasToDelete } from "@/lib/card-policy";
+import { idsToDeactivate, idsToReactivate, nextSlug, personasToDelete, slugifyCard, type CardSlot } from "@/lib/card-policy";
+import { getDb, type Database } from "@/lib/db";
 import { displayNameOf } from "@/lib/profile";
 import { cardLimit, isPlanId, planWithOverride, type PlanId } from "@/lib/plan";
 import {
@@ -17,6 +16,9 @@ import {
   type SubscriptionRow,
   type UserRow,
 } from "@/lib/schema";
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Executor = Database | Tx;
 
 export type AccountPlan = {
   plan: PlanId;
@@ -39,12 +41,24 @@ function slot(card: CardRow): CardSlot {
   };
 }
 
-export async function listCards(userId: string): Promise<CardRow[]> {
-  return (await getDb())
+function cardsOf(db: Executor, userId: string): Promise<CardRow[]> {
+  return db
     .select()
     .from(cards)
     .where(eq(cards.userId, userId))
-    .orderBy(sql`${cards.isDefault} DESC`, asc(cards.createdAt));
+    .orderBy(sql`${cards.isDefault} DESC`, asc(cards.createdAt), asc(cards.id));
+}
+
+export async function listCards(userId: string): Promise<CardRow[]> {
+  return cardsOf(await getDb(), userId);
+}
+
+/**
+ * Serializes everything that counts a user's cards or changes which are active. Must be the first
+ * statement in the transaction, so that later reads see what the previous holder committed.
+ */
+async function lockOwner(tx: Tx, userId: string): Promise<void> {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
 }
 
 export async function subscriptionRow(userId: string): Promise<SubscriptionRow | null> {
@@ -52,18 +66,12 @@ export async function subscriptionRow(userId: string): Promise<SubscriptionRow |
   return row ?? null;
 }
 
-export async function accountPlan(userId: string): Promise<AccountPlan> {
-  const db = await getDb();
+async function planOf(db: Executor, userId: string): Promise<AccountPlan> {
   const [owner] = await db.select({ planOverride: users.planOverride }).from(users).where(eq(users.id, userId)).limit(1);
-  const override = owner?.planOverride && isPlanId(owner.planOverride) && owner.planOverride !== "free" ? owner.planOverride : null;
-  if (!override) {
-    const { dropStaleStripeLink } = await import("@/lib/billing");
-    await dropStaleStripeLink(userId);
-  }
-  const row = await subscriptionRow(userId);
+  const [row] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
   const compPlan = row?.compPlan && isPlanId(row.compPlan) ? row.compPlan : null;
   const stripePlan = row?.stripePlan && isPlanId(row.stripePlan) ? row.stripePlan : "free";
-  const resolved = planWithOverride({ override, compPlan, stripePlan, status: row?.status ?? "none" });
+  const resolved = planWithOverride({ override: owner?.planOverride, compPlan, stripePlan, status: row?.status ?? "none" });
   return {
     plan: resolved.plan,
     legitimate: resolved.legitimate,
@@ -77,8 +85,19 @@ export async function accountPlan(userId: string): Promise<AccountPlan> {
   };
 }
 
-async function mirrorDefault(userId: string, card: CardRow): Promise<void> {
-  const db = await getDb();
+/** The plan as the database has it. Never calls Stripe. */
+export async function storedPlan(userId: string): Promise<AccountPlan> {
+  return planOf(await getDb(), userId);
+}
+
+/** The plan for a page view. Checks Stripe at most once every few minutes per user. */
+export async function accountPlan(userId: string): Promise<AccountPlan> {
+  const { refreshSubscription } = await import("@/lib/billing");
+  await refreshSubscription(userId);
+  return storedPlan(userId);
+}
+
+async function mirrorDefault(db: Executor, userId: string, card: CardRow): Promise<void> {
   await db.update(users).set({
     firstName: card.firstName,
     lastName: card.lastName,
@@ -115,11 +134,9 @@ export function personaLabel(card: CardRow, username: string): string {
   return card.label.trim() || displayNameOf({ ...card, username });
 }
 
-/** Deletes newest non-default personas until `allowance` remain. The default card is never deleted. */
-export async function deletePersonasBeyond(userId: string, allowance: number, username: string): Promise<{ id: string; name: string }[]> {
-  const rows = await listCards(userId);
+async function deletePersonasBeyond(tx: Tx, userId: string, allowance: number, username: string): Promise<{ id: string; name: string }[]> {
   const doomed = personasToDelete(
-    rows.map((card) => ({
+    (await cardsOf(tx, userId)).map((card) => ({
       id: card.id,
       name: personaLabel(card, username),
       isDefault: card.isDefault,
@@ -127,27 +144,59 @@ export async function deletePersonasBeyond(userId: string, allowance: number, us
     })),
     allowance,
   );
-  if (!doomed.length) return [];
-  const db = await getDb();
-  await db.transaction(async (tx) => {
-    for (const persona of doomed) {
-      await tx.delete(analyticsEvents).where(eq(analyticsEvents.cardId, persona.id));
-      await tx.delete(cardImages).where(eq(cardImages.cardId, persona.id));
-      await tx.delete(cards).where(and(eq(cards.id, persona.id), eq(cards.userId, userId), eq(cards.isDefault, false)));
-    }
-  });
+  for (const persona of doomed) {
+    await tx.delete(analyticsEvents).where(eq(analyticsEvents.cardId, persona.id));
+    await tx.delete(cards).where(and(eq(cards.id, persona.id), eq(cards.userId, userId), eq(cards.isDefault, false)));
+  }
   return doomed.map((persona) => ({ id: persona.id, name: persona.name }));
 }
 
+export type AccountEdit = {
+  account: Pick<UserRow, "email" | "username" | "role" | "status" | "planOverride">;
+  names: Pick<UserRow, "firstName" | "lastName" | "displayName">;
+  emailChanged: boolean;
+  /** Set when the plan changes: personas beyond this many are deleted. Null keeps them all. */
+  allowance: number | null;
+};
+
+/**
+ * An administrator's edit, all or nothing. Personas are deleted in the same transaction as the account
+ * change, so an email that is already taken cannot leave someone without their cards.
+ */
+export async function saveAccountEdit(user: UserRow, edit: AccountEdit): Promise<{ id: string; name: string }[]> {
+  return (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, user.id);
+    await tx.update(users).set({
+      ...edit.account,
+      ...edit.names,
+      ...(edit.emailChanged ? { emailVerifiedAt: sql`UTC_TIMESTAMP(3)` } : {}),
+      updatedAt: sql`UTC_TIMESTAMP(3)`,
+    }).where(eq(users.id, user.id));
+    // The public card reads its own row. The columns on `users` are only a copy of the default card.
+    await tx.update(cards).set({ ...edit.names, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(cards.userId, user.id), eq(cards.isDefault, true)));
+    const deleted = edit.allowance === null ? [] : await deletePersonasBeyond(tx, user.id, edit.allowance, user.username);
+    await applyLimit(tx, user.id);
+    return deleted;
+  });
+}
+
+async function applyLimit(tx: Tx, userId: string): Promise<void> {
+  const { limit } = await planOf(tx, userId);
+  const slots = (await cardsOf(tx, userId)).map(slot);
+  const changes = [
+    ...idsToDeactivate(slots, limit).map((id) => ({ id, status: "inactive" })),
+    ...idsToReactivate(slots, limit).map((id) => ({ id, status: "active" })),
+  ];
+  // updated_at stays as it was. It orders which cards are paused first and which come back first.
+  for (const { id, status } of changes) await tx.update(cards).set({ status }).where(and(eq(cards.id, id), eq(cards.userId, userId)));
+}
+
+/** Pauses cards over the plan limit, and brings paused cards back when the limit has room again. */
 export async function reconcileUserCards(userId: string): Promise<void> {
-  const plan = await accountPlan(userId);
-  const rows = await listCards(userId);
-  const drop = idsToDeactivate(rows.map(slot), plan.limit);
-  if (!drop.length) return;
-  const db = await getDb();
-  for (const id of drop) {
-    await db.update(cards).set({ status: "inactive", updatedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(cards.id, id), eq(cards.userId, userId)));
-  }
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, userId);
+    await applyLimit(tx, userId);
+  });
 }
 
 export async function ensureDefaultCard(user: UserRow): Promise<CardRow> {
@@ -218,42 +267,46 @@ export async function selectCard(userId: string, cardId: string): Promise<boolea
   return true;
 }
 
-export async function createCard(userId: string, label: string): Promise<{ ok: true; card: CardRow } | { ok: false; error: string }> {
-  const plan = await accountPlan(userId);
-  const rows = await listCards(userId);
-  if (rows.length >= plan.limit) return { ok: false, error: "limit" };
-  const slug = nextSlug(label || "card", new Set(rows.map((card) => card.slug)));
-  if (!slug) return { ok: false, error: "Choose a simpler name for this persona." };
+export async function createCard(userId: string, label: string): Promise<{ ok: true; card: CardRow } | { ok: false; reason: "limit" | "failed" }> {
+  await accountPlan(userId);
   const db = await getDb();
   const id = crypto.randomUUID();
-  await db.insert(cards).values({
-    id,
-    userId,
-    slug,
-    label: label.trim().slice(0, 80) || "Card",
-    isDefault: rows.length === 0,
-    status: "active",
-    publicProfile: true,
-    createdAt: sql`UTC_TIMESTAMP(3)`,
-    updatedAt: sql`UTC_TIMESTAMP(3)`,
+  const created = await db.transaction(async (tx) => {
+    await lockOwner(tx, userId);
+    const plan = await planOf(tx, userId);
+    const rows = await cardsOf(tx, userId);
+    if (rows.length >= plan.limit) return "limit" as const;
+    const slug = nextSlug(label || "card", new Set(rows.map((card) => card.slug)));
+    if (!slug) return "failed" as const;
+    await tx.insert(cards).values({
+      id,
+      userId,
+      slug,
+      label: label.trim().slice(0, 80) || "Card",
+      isDefault: rows.length === 0,
+      status: "active",
+      publicProfile: true,
+      createdAt: sql`UTC_TIMESTAMP(3)`,
+      updatedAt: sql`UTC_TIMESTAMP(3)`,
+    });
+    return "ok" as const;
   });
+  if (created !== "ok") return { ok: false, reason: created };
   const [card] = await db.select().from(cards).where(eq(cards.id, id)).limit(1);
-  if (!card) return { ok: false, error: "Could not create that persona." };
-  await selectCard(userId, card.id);
-  return { ok: true, card };
+  return card ? { ok: true, card } : { ok: false, reason: "failed" };
 }
 
 export async function setDefaultCard(userId: string, cardId: string): Promise<boolean> {
-  const db = await getDb();
-  const [card] = await db.select().from(cards).where(and(eq(cards.id, cardId), eq(cards.userId, userId))).limit(1);
-  if (!card) return false;
-  await db.update(cards).set({ isDefault: false, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.userId, userId));
-  await db.update(cards).set({ isDefault: true, status: "active", updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, cardId));
-  await reconcileUserCards(userId);
-  const [next] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
-  if (next) await mirrorDefault(userId, next);
-  await selectCard(userId, cardId);
-  return true;
+  return (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, userId);
+    const [card] = await tx.select().from(cards).where(and(eq(cards.id, cardId), eq(cards.userId, userId))).limit(1);
+    if (!card) return false;
+    await tx.update(cards).set({ isDefault: false }).where(and(eq(cards.userId, userId), eq(cards.isDefault, true)));
+    await tx.update(cards).set({ isDefault: true, status: "active" }).where(eq(cards.id, cardId));
+    await applyLimit(tx, userId);
+    await mirrorDefault(tx, userId, card);
+    return true;
+  });
 }
 
 export type CardProfileInput = {
@@ -274,42 +327,48 @@ export type CardProfileInput = {
   publicProfile: boolean;
 };
 
-export async function saveCardProfile(user: UserRow, input: CardProfileInput): Promise<{ ok: true } | { ok: false; error: string }> {
-  const card = await selectedCard(user);
+/**
+ * The card a form was opened for. The selected-card cookie can change in another tab while a form is
+ * open, so forms send the card id. A form without one falls back to the selected card.
+ */
+export async function editableCard(user: UserRow, cardId: string): Promise<{ ok: true; card: CardRow } | { ok: false; error: string }> {
+  const card = cardId ? (await listCards(user.id)).find((row) => row.id === cardId) : await selectedCard(user);
+  if (!card) return { ok: false, error: "That persona no longer exists. Refresh the page." };
   if (card.status === "inactive") return { ok: false, error: "This persona is paused. Set it as your public card, or upgrade, to edit it." };
-  const db = await getDb();
-  await db.update(cards).set({ ...input, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(cards.id, card.id), eq(cards.userId, user.id)));
-  if (card.isDefault) {
-    const [next] = await db.select().from(cards).where(eq(cards.id, card.id)).limit(1);
-    if (next) await mirrorDefault(user.id, next);
-  }
-  return { ok: true };
+  return { ok: true, card };
 }
 
-export async function saveCardImage(user: UserRow, mime: string, bytes: Buffer): Promise<{ ok: true } | { ok: false; error: string }> {
-  const card = await selectedCard(user);
-  if (card.status === "inactive") return { ok: false, error: "This persona is paused. Set it as your public card, or upgrade, to edit it." };
-  const db = await getDb();
+export async function saveCardProfile(card: CardRow, input: Partial<CardProfileInput>): Promise<void> {
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, card.userId);
+    await tx.update(cards).set({ ...input, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
+    await mirrorIfDefault(tx, card.id);
+  });
+}
+
+export async function saveCardImage(card: CardRow, mime: string, bytes: Buffer): Promise<void> {
   const now = sql`UTC_TIMESTAMP(3)`;
-  await db.insert(cardImages).values({ cardId: card.id, mime, bytes, updatedAt: now }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
-  await db.update(cards).set({ avatarUpdatedAt: now, updatedAt: now }).where(eq(cards.id, card.id));
-  if (card.isDefault) {
-    await db.insert(profileImages).values({ userId: user.id, mime, bytes, updatedAt: now }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
-    await db.update(users).set({ avatarUpdatedAt: now, updatedAt: now }).where(eq(users.id, user.id));
-  }
-  return { ok: true };
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, card.userId);
+    await tx.insert(cardImages).values({ cardId: card.id, mime, bytes, updatedAt: now }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
+    await tx.update(cards).set({ avatarUpdatedAt: now, updatedAt: now }).where(eq(cards.id, card.id));
+    await mirrorIfDefault(tx, card.id);
+  });
 }
 
-export async function removeCardImage(user: UserRow): Promise<void> {
-  const card = await selectedCard(user);
-  if (card.status === "inactive") return;
-  const db = await getDb();
-  await db.delete(cardImages).where(eq(cardImages.cardId, card.id));
-  await db.update(cards).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
-  if (card.isDefault) {
-    await db.delete(profileImages).where(eq(profileImages.userId, user.id));
-    await db.update(users).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
-  }
+export async function removeCardImage(card: CardRow): Promise<void> {
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, card.userId);
+    await tx.delete(cardImages).where(eq(cardImages.cardId, card.id));
+    await tx.update(cards).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
+    await mirrorIfDefault(tx, card.id);
+  });
+}
+
+/** Re-reads the card, because another tab may have made a different card the default. */
+async function mirrorIfDefault(tx: Tx, cardId: string): Promise<void> {
+  const [card] = await tx.select().from(cards).where(eq(cards.id, cardId)).limit(1);
+  if (card?.isDefault) await mirrorDefault(tx, card.userId, card);
 }
 
 export async function cardBySlug(userId: string, slug: string): Promise<CardRow | null> {

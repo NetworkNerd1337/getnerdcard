@@ -44,6 +44,11 @@ export function completeness(card: CardRow, email: string, username: string): nu
   return checks.reduce((sum, [on, weight]) => sum + (on ? weight : 0), 0);
 }
 
+/** The address of a card's photo, or the monogram when there is none. */
+export function avatarSrc(username: string, slug: string, version: string | null | undefined): string {
+  return version ? `/api/avatar/${username}/${slug}?v=${encodeURIComponent(version)}` : "/brand/nc-monogram.webp";
+}
+
 export type PublicCard = {
   username: string;
   name: string;
@@ -59,6 +64,8 @@ export type PublicCard = {
   address: AddressValue | null;
   accent: Accent;
   hasAvatar: boolean;
+  /** Changes with the photo, so browsers do not keep showing the old one. */
+  avatarVersion?: string;
   url: string;
   slug: string;
 };
@@ -86,6 +93,7 @@ export function toPublicCard(user: Pick<UserRow, "username" | "email" | "status"
     address: vis.address ? card.addressJson : null,
     accent: accentOf(card.cardThemeJson?.accent),
     hasAvatar: Boolean(card.avatarUpdatedAt),
+    avatarVersion: card.avatarUpdatedAt ?? undefined,
     slug,
     url: card.isDefault ? `${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${slug}`,
   };

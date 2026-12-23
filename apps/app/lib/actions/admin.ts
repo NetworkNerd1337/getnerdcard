@@ -3,17 +3,21 @@
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
-import { countActiveAdmins, findUserById, usernameAvailable } from "@/lib/accounts";
+import { countActiveAdmins, duplicateKey, findUserById, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
+import { cancelAllSubscriptions } from "@/lib/billing";
+import { personasToDelete } from "@/lib/card-policy";
+import { ensureDefaultCard, listCards, personaLabel, reconcileUserCards, saveAccountEdit, storedPlan } from "@/lib/cards";
 import { isRole, INVITE_HOURS } from "@/lib/constants";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
-import { sendMail } from "@/lib/mail";
-import { backupCodes, reservedUsernames, users } from "@/lib/schema";
+import { trySendMail } from "@/lib/mail";
+import { cardLimit, isPlanId } from "@/lib/plan";
+import { backupCodes, reservedUsernames, subscriptions, users } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { issueToken, resetLink } from "@/lib/tokens";
-import { validateUsernameFormat } from "@/lib/username";
+import { usernameMessage, validateUsernameFormat } from "@/lib/username";
 
 async function admin() {
   const blocked = await assertSameOrigin();
@@ -24,6 +28,12 @@ async function admin() {
   return { error: null, session };
 }
 
+function takenMessage(error: unknown): string | null {
+  const key = duplicateKey(error);
+  if (key === "email") return "Another account already uses that email.";
+  return key === "username" ? usernameMessage("taken") : null;
+}
+
 export async function createUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const gate = await admin();
   if (gate.error || !gate.session) return { error: gate.error || "Forbidden." };
@@ -31,27 +41,32 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
   const username = await usernameAvailable(String(formData.get("username") || ""));
   const role = String(formData.get("role") || "user");
   if (!email) return { error: "Enter a valid email address." };
-  if (!username.ok) return { error: "That username is unavailable." };
+  if (!username.ok) return { error: usernameMessage(username.reason) };
   if (!isRole(role)) return { error: "Choose a valid role." };
   const id = crypto.randomUUID();
   const meta = await requestMeta();
-  await (await getDb()).insert(users).values({
-    id,
-    email,
-    emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
-    username: username.value,
-    role,
-    status: "active",
-    publicProfile: true,
-    mfaRequired: false,
-    createdAt: sql`UTC_TIMESTAMP(3)`,
-    updatedAt: sql`UTC_TIMESTAMP(3)`,
-  });
-  const { ensureDefaultCard } = await import("@/lib/cards");
+  try {
+    await (await getDb()).insert(users).values({
+      id,
+      email,
+      emailVerifiedAt: sql`UTC_TIMESTAMP(3)`,
+      username: username.value,
+      role,
+      status: "active",
+      publicProfile: true,
+      mfaRequired: false,
+      createdAt: sql`UTC_TIMESTAMP(3)`,
+      updatedAt: sql`UTC_TIMESTAMP(3)`,
+    });
+  } catch (error) {
+    const taken = takenMessage(error);
+    if (taken) return { error: taken };
+    throw error;
+  }
   const created = await findUserById(id);
   if (created) await ensureDefaultCard(created);
   const raw = await issueToken({ userId: id, purpose: "password_reset", hours: INVITE_HOURS });
-  await sendMail({
+  const invited = await trySendMail("invite", {
     to: email,
     subject: "Set your NerdCard password",
     text: `An administrator created a NerdCard account for ${username.value}. Set a password:\n\n${resetLink(raw)}\n\nThis link expires in 72 hours.`,
@@ -64,7 +79,7 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
     userAgent: meta.userAgent,
     metadata: { role, username: username.value },
   });
-  redirect(`/admin/users/${id}?notice=Invite+sent`);
+  redirect(`/admin/users/${id}?notice=${invited ? "Invite+sent" : "Account+created,+but+the+invite+email+failed.+Use+Force+password+reset+to+send+another."}`);
 }
 
 export async function updateUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -77,20 +92,16 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   const username = await usernameAvailable(String(formData.get("username") || ""), id);
   const role = String(formData.get("role") || "");
   const status = String(formData.get("status") || "");
-  if (!email || !username.ok || !isRole(role) || (status !== "active" && status !== "disabled")) {
-    return { error: "Check the form and try again." };
-  }
+  if (!email) return { error: "Enter a valid email address." };
+  if (!username.ok) return { error: usernameMessage(username.reason) };
+  if (!isRole(role) || (status !== "active" && status !== "disabled")) return { error: "Check the form and try again." };
   const removesAdmin = target.role === "admin" && target.status === "active" && (role !== "admin" || status !== "active");
   if (removesAdmin && (await countActiveAdmins(target.id)) < 1) {
     return { error: "The directory needs at least one active admin." };
   }
   const choice = String(formData.get("plan_override") || "standard");
   if (choice !== "standard" && choice !== "pro" && choice !== "ultra") return { error: "Choose a subscription." };
-  const { accountPlan, deletePersonasBeyond, listCards } = await import("@/lib/cards");
-  const { cardLimit } = await import("@/lib/plan");
-  const { personasToDelete } = await import("@/lib/card-policy");
-  const { personaLabel } = await import("@/lib/cards");
-  const current = await accountPlan(id);
+  const current = await storedPlan(id);
   const nextOverride = choice === "standard" ? null : choice;
   const allowance = cardLimit(nextOverride ?? current.legitimate);
   const changing = nextOverride !== current.override;
@@ -107,20 +118,24 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   if (extras.length && formData.get("confirm_delete") !== "yes") {
     return { error: "Confirm deleting the extra personas before saving this subscription." };
   }
-  const deleted = extras.length ? await deletePersonasBeyond(id, allowance, target.username) : [];
+  let deleted: { id: string; name: string }[];
+  try {
+    deleted = await saveAccountEdit(target, {
+      account: { email, username: username.value, role, status, planOverride: nextOverride },
+      names: {
+        firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
+        lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
+        displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
+      },
+      emailChanged: email !== target.email,
+      allowance: changing ? allowance : null,
+    });
+  } catch (error) {
+    const taken = takenMessage(error);
+    if (taken) return { error: taken };
+    throw error;
+  }
   const meta = await requestMeta();
-  await (await getDb()).update(users).set({
-    email,
-    emailVerifiedAt: email === target.email ? target.emailVerifiedAt : sql`UTC_TIMESTAMP(3)`,
-    username: username.value,
-    role,
-    status,
-    planOverride: nextOverride,
-    firstName: String(formData.get("first_name") || "").trim().slice(0, 80),
-    lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
-    displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
-    updatedAt: sql`UTC_TIMESTAMP(3)`,
-  }).where(eq(users.id, id));
   if (role !== target.role || status !== target.status || email !== target.email) {
     await revokeAllSessions(id);
   }
@@ -165,14 +180,14 @@ export async function forceResetAction(formData: FormData): Promise<void> {
   await (await getDb()).update(users).set({ passwordHash: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   await revokeAllSessions(id);
   const raw = await issueToken({ userId: id, purpose: "password_reset", hours: INVITE_HOURS });
-  await sendMail({
+  const mailed = await trySendMail("forced-reset", {
     to: target.email,
     subject: "Reset your NerdCard password",
     text: `An administrator reset your password. Choose a new one:\n\n${resetLink(raw)}\n\nThis link expires in 72 hours.`,
   });
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { forceReset: true } });
-  redirect(`/admin/users/${id}?notice=Reset+email+sent`);
+  redirect(`/admin/users/${id}?notice=${mailed ? "Reset+email+sent" : "Password+cleared,+but+the+email+failed.+Try+again."}`);
 }
 
 export async function clearMfaAction(formData: FormData): Promise<void> {
@@ -225,6 +240,9 @@ export async function deleteUserAction(_prev: ActionState, formData: FormData): 
   if (target.role === "admin" && target.status === "active" && (await countActiveAdmins(target.id)) < 1) {
     return { error: "The directory needs at least one active admin." };
   }
+  if (!(await cancelAllSubscriptions(id))) {
+    return { error: "Stripe did not confirm that the subscription was canceled, so the user was not deleted. Try again in a few minutes." };
+  }
   const meta = await requestMeta();
   await audit({ action: "admin_user_delete", userId: id, actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { username: target.username } });
   await (await getDb()).delete(users).where(eq(users.id, id));
@@ -267,10 +285,6 @@ export async function grantPlanAction(formData: FormData): Promise<void> {
   const plan = String(formData.get("plan") || "");
   const target = await findUserById(id);
   if (!target) redirect("/admin/users");
-  const { isPlanId } = await import("@/lib/plan");
-  const { getDb } = await import("@/lib/db");
-  const { subscriptions } = await import("@/lib/schema");
-  const { reconcileUserCards } = await import("@/lib/cards");
   const compPlan = plan === "none" ? null : isPlanId(plan) ? plan : null;
   if (plan !== "none" && !isPlanId(plan)) redirect(`/admin/users/${id}?notice=Choose+a+plan`);
   const now = sql`UTC_TIMESTAMP(3)`;

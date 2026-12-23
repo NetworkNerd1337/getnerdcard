@@ -6,6 +6,25 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Security:** The profile page and the admin user page no longer send the account's password hash and encrypted authenticator secret to the browser. Both forms now get only the fields they show.
+- **Security:** Sign-in codes are limited per account, and a code request ends after 5 wrong codes. Before, the limit followed the IP address in a header the visitor can set, so the 6-digit code could be guessed. Password attempts are counted before the password is checked.
+- **Security:** Sign-in no longer follows a `next` address that hides another site behind a tab or line break. The sign-up form gives the same answer whether or not an email has an account. Email links and backup codes work once, even when used twice at the same moment. Replacing an authenticator asks for a current code or a backup code, the same as turning it off.
+- **Security:** `/api/track` stores only taps on links the card shows. Photos of disabled, paused, and hidden cards are no longer public.
+- **Fixed:** Billing copies the current state from Stripe instead of trusting the order of webhook events. A declined first payment no longer gives a paid plan, an abandoned checkout no longer removes one, a late event no longer undoes one, and subscribing again after canceling opens a new subscription. The "subscription has started" email goes out once, after the first payment.
+- **Changed:** Changing between paid plans charges the difference right away, and a declined card leaves the old plan as it was. Before, the difference waited for the next invoice, so a yearly plan could run up to a year unpaid.
+- **Fixed:** A cancellation made in the Stripe portal shows on the billing page, and choosing the same plan removes it. Changing the plan choice before paying loads a new payment form.
+- **Fixed:** Deleting an account, by its owner or an admin, cancels its Stripe subscription first. If Stripe cannot be reached the account stays, so nobody is billed for an account that is gone.
+- **Fixed:** Paused personas come back when a plan has room for them again, as the terms say. Creating personas at the same moment can no longer pass the plan limit.
+- **Fixed:** Rate limits no longer fail with a database deadlock when many first attempts arrive together. The app keeps one database pool per server process.
+- **Fixed:** Saving a profile writes to the persona on screen, even when another tab switched to a different one. Forms keep what was typed when a save is refused. An email or username that is already taken shows a message instead of the error page.
+- **Security:** Signing up again with an email that was never confirmed keeps neither password. The inbox gets a link to choose one, so a stranger who typed the same address cannot get into the account. Before, the second password was dropped without a word.
+- **Fixed:** Both resend buttons on the sign-in form work, and email-change links survive the sign-in page.
+- **Fixed:** An admin's edit of a display name reaches the public card. Admin user pages keep their filters.
+- **Fixed:** Card accent colors show on the card. Choosing a second photo replaces the first in the editor. Taps are counted for the persona that was tapped. The data export includes every persona, photo, and analytics total.
+- **Fixed:** vCards keep their format with line breaks, addresses, custom phone labels, and web addresses that contain punctuation.
+- **Fixed:** Mail server problems no longer stop startup or show the error page after a change was saved.
+- **Changed:** `acceptable-use`, `e2e`, `opengraph-image`, and `twitter-image` are reserved usernames.
+- **Added:** `CLAUDE.md`, regression tests for the fixes above, and `tests/db.test.ts`, which runs against a real database when `TEST_DATABASE_URL` is set.
 - **Fixed:** The app home page shows the NerdCard character again. A signed-in visitor to / is sent to /dashboard.
 - **Changed:** The dashboard header identity and a Dashboard item in the sidebar and mobile menu link back to /dashboard. My cards is no longer a second name for that page.
 - **Added:** Admins can set a user's subscription to Standard, Pro, or Pro Ultra. Standard follows Stripe or Free. Pro and Pro Ultra override the plan without changing Stripe. Dropping below the real allowance deletes the newest extra personas after a confirmation, and always keeps the default.

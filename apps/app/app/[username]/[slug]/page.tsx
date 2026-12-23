@@ -42,8 +42,8 @@ export default async function PersonaPage({ params }: { params: Promise<{ userna
         visitor: visitorHash(secret, ip, h.get("user-agent") || ""),
       });
     } catch (error) {
+      // The visit is not counted. The card still opens.
       logDbError("public-card", error);
-      throw new Error("database query failed");
     }
   }
   return (

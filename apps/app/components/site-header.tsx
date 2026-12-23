@@ -7,8 +7,8 @@ import { LoginForm } from "@/components/login-form";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const links = [
-  { href: "/#about", label: "About" },
-  { href: "/#features", label: "Features" },
+  { href: "https://getnerdcard.com/#how", label: "How it works" },
+  { href: "https://getnerdcard.com/#pricing", label: "Pricing" },
 ];
 
 export function SiteHeader() {

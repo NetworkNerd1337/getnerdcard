@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/action-state";
 import { beginCheckout, portalUrl } from "@/lib/billing";
+import { storedPlan } from "@/lib/cards";
 import { assertSameOrigin } from "@/lib/http";
 import { stripeConfigured } from "@/lib/plan";
 import { getSession } from "@/lib/session";
@@ -25,10 +26,11 @@ export async function checkoutAction(_prev: ActionState & { clientSecret?: strin
   if ((plan !== "pro" && plan !== "ultra") || (interval !== "month" && interval !== "year")) {
     return { error: "Choose a plan." };
   }
+  if ((await storedPlan(gate.session.user.id)).override) return { error: "An administrator set this plan. Purchases are off until that is cleared." };
   try {
     const result = await beginCheckout(gate.session.user, plan, interval);
     if ("error" in result) return { error: result.error };
-    if (!result.clientSecret) return { ok: "Your plan is updating." };
+    if ("message" in result) return { ok: result.message };
     return { ok: "", clientSecret: result.clientSecret };
   } catch (error) {
     logStripeError(error, "checkout");

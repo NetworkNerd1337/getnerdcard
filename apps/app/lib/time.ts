@@ -4,7 +4,8 @@ export function appUrl(): string {
 
 export function safeNext(value: string | null | undefined, fallback = "/dashboard"): string {
   if (!value) return fallback;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || value.includes("://")) {
+  // Browsers drop tabs and line breaks from a URL, so "/<tab>/evil.example" would leave the site.
+  if (!value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(value) || value.includes("://")) {
     return fallback;
   }
   return value;

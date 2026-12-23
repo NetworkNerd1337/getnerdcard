@@ -1,13 +1,33 @@
 import type { RowDataPacket } from "mysql2";
 import { getPool } from "@/lib/db";
+import { logDbError } from "@/lib/db-error";
+import type { PublicCard } from "@/lib/profile";
 
-export async function recordEvent(input: {
+type AnalyticsEvent = {
   userId: string;
   cardId?: string | null;
   type: "view" | "save" | "tap";
   target?: string | null;
   visitor?: string | null;
-}): Promise<void> {
+};
+
+/** The tap to count, or null when the card shows no such link. Anyone can post to the tracking route. */
+export function tapTarget(card: Pick<PublicCard, "email" | "phones">, kind: unknown): string | null {
+  if (kind === "email") return card.email ? kind : null;
+  if (typeof kind !== "string" || !kind.startsWith("phone:")) return null;
+  return card.phones.some((phone) => `phone:${phone.number}` === kind) ? kind : null;
+}
+
+/** Counting is best effort. A failed write must not take down the card someone is trying to open. */
+export async function recordEvent(input: AnalyticsEvent): Promise<void> {
+  try {
+    await writeEvent(input);
+  } catch (error) {
+    logDbError("analytics", error);
+  }
+}
+
+async function writeEvent(input: AnalyticsEvent): Promise<void> {
   const pool = (await getPool());
   if (input.type === "view" && input.visitor) {
     const [rows] = await pool.query<RowDataPacket[]>(

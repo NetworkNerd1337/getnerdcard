@@ -1,18 +1,15 @@
-import { recordEvent } from "@/lib/analytics";
+import { recordEvent, tapTarget } from "@/lib/analytics";
 import { resolvePublic } from "@/lib/public-card";
 
 export const dynamic = "force-dynamic";
 
+/** Counts email and phone taps. Websites and social links are counted by /go, which redirects them. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { username?: string; kind?: string; slug?: string } | null;
-  if (!body?.username || !body.kind || body.kind.length > 80) return new Response(null, { status: 204 });
-  const resolved = await resolvePublic(body.username, body.slug).catch(() => null);
-  if (!resolved) return new Response(null, { status: 204 });
-  const known =
-    body.kind === "email" ||
-    body.kind.startsWith("phone:") ||
-    body.kind.startsWith("web-") ||
-    body.kind.startsWith("social-");
-  if (known) await recordEvent({ userId: resolved.user.id, cardId: resolved.card.id, type: "tap", target: body.kind.slice(0, 191) });
+  const body = (await request.json().catch(() => null)) as { username?: unknown; kind?: unknown; slug?: unknown } | null;
+  if (!body || typeof body.username !== "string") return new Response(null, { status: 204 });
+  const slug = typeof body.slug === "string" ? body.slug : undefined;
+  const resolved = await resolvePublic(body.username, slug).catch(() => null);
+  const target = resolved ? tapTarget(resolved.view, body.kind) : null;
+  if (resolved && target) await recordEvent({ userId: resolved.user.id, cardId: resolved.card.id, type: "tap", target });
   return new Response(null, { status: 204 });
 }

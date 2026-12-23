@@ -8,6 +8,8 @@ import { decryptString, encryptString, randomFromAlphabet, randomNumericCode, ti
 import { logDbError } from "../lib/db-error";
 import { normalizeEmail } from "../lib/email-address";
 import { assessPassword } from "../lib/password-policy";
+import { tapTarget } from "../lib/analytics";
+import { accentOf } from "../lib/constants";
 import { safeNext } from "../lib/time";
 import { Secret, TOTP } from "otpauth";
 import { createTotp, generateBackupCodes, hashBackupCode, normalizeBackupCode, totpStep } from "../lib/totp";
@@ -133,30 +135,77 @@ describe("totp", () => {
 });
 
 describe("redirects and vcards", () => {
+  const card: PublicCard = {
+    username: "ada",
+    name: "Ada, Lovelace",
+    pronouns: "",
+    title: "Engineer",
+    company: "Analytical",
+    bio: "line\nnext",
+    location: "",
+    email: "ada@example.com",
+    phones: [],
+    websites: [],
+    socials: [],
+    address: null,
+    accent: "cyan",
+    hasAvatar: false,
+    slug: "card",
+    url: "https://app.getnerdcard.com/ada",
+  };
+
   it("blocks open redirects and escapes vCard text", () => {
     assert.equal(safeNext("/dashboard"), "/dashboard");
+    assert.equal(safeNext("/dashboard/profile?emailToken=abc"), "/dashboard/profile?emailToken=abc");
     assert.equal(safeNext("https://evil.example"), "/dashboard");
     assert.equal(safeNext("//evil.example"), "/dashboard");
-    const card: PublicCard = {
-      username: "ada",
-      name: "Ada, Lovelace",
-      pronouns: "",
-      title: "Engineer",
-      company: "Analytical",
-      bio: "line\nnext",
-      location: "",
-      email: "ada@example.com",
-      phones: [],
-      websites: [],
-      socials: [],
-      address: null,
-      accent: "cyan",
-      hasAvatar: false,
-      slug: "card",
-      url: "https://app.getnerdcard.com/ada",
-    };
+    // Browsers drop these characters, which leaves "//evil.example".
+    for (const hidden of ["\t", "\n", "\r"]) assert.equal(safeNext(`/${hidden}/evil.example`), "/dashboard");
+    assert.equal(safeNext("/\\evil.example"), "/dashboard");
     const vcard = buildVcard(card);
     assert.match(vcard, /FN:Ada\\, Lovelace/);
     assert.match(vcard, /NOTE:line\\nnext/);
+  });
+
+  it("writes vCard lines that address books can read", () => {
+    const address = { street: "", city: "", region: "", postalCode: "", country: "" };
+    const lines = buildVcard({
+      ...card,
+      bio: "one\r\ntwo\rthree",
+      location: "London",
+      address,
+      phones: [{ label: "Work", number: "+1 555 0100" }, { label: "Front desk; ext", number: "+1 555 0101" }],
+      websites: [{ label: "Site", url: "https://example.com/a;b?x=1,2" }],
+    }).split("\r\n");
+    assert.ok(lines.includes("NOTE:one\\ntwo\\nthree"), "a text area sends CRLF, which must not end the line");
+    assert.ok(lines.includes("ADR;TYPE=WORK:;;;London;;;"), "seven parts, and an empty address does not hide the location");
+    assert.ok(lines.includes("TEL;TYPE=WORK:+1 555 0100"));
+    assert.ok(lines.includes("item2.TEL;TYPE=VOICE:+1 555 0101"), "a made-up label is not a TYPE");
+    assert.ok(lines.includes("item2.X-ABLabel:Front desk\\; ext"));
+    assert.ok(lines.includes("URL:https://example.com/a;b?x=1,2"), "a URL is not escaped as text");
+  });
+
+  it("counts only taps on links the card shows", () => {
+    const shown = { email: "ada@example.com", phones: [{ label: "Work", number: "+1 555 0100" }] };
+    assert.equal(tapTarget(shown, "email"), "email");
+    assert.equal(tapTarget(shown, "phone:+1 555 0100"), "phone:+1 555 0100");
+    assert.equal(tapTarget({ ...shown, email: "" }, "email"), null);
+    for (const junk of ["phone:anything", "web-BUY NOW", ["email"], null, 7]) assert.equal(tapTarget(shown, junk), null);
+  });
+
+  it("does not mistake object internals for an accent", () => {
+    assert.equal(accentOf("orange"), "orange");
+    for (const junk of ["constructor", "toString", "__proto__", "", null]) assert.equal(accentOf(junk), "cyan");
+  });
+});
+
+describe("routes and usernames", () => {
+  it("reserves every top-level route, so no username can hide a page or be hidden by one", () => {
+    const app = join(dirname(fileURLToPath(import.meta.url)), "..", "app");
+    const names = readdirSync(app, { withFileTypes: true })
+      .map((entry) => (entry.isDirectory() ? entry.name : /^(opengraph-image|twitter-image|robots|sitemap|manifest)\.tsx?$/.exec(entry.name)?.[1]))
+      .filter((name): name is string => Boolean(name) && !name?.startsWith("["));
+    assert.ok(names.includes("dashboard"));
+    for (const name of names) assert.equal(validateUsernameFormat(name).ok, false, `add "${name}" to data/username.json`);
   });
 });

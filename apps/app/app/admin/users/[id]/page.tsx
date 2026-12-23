@@ -39,7 +39,16 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
       </form>
       {user.bootstrapKind ? <p className="text-sm text-nc-orange">Bootstrap account: {user.bootstrapKind}{user.mfaRequired ? " · email MFA required" : ""}</p> : null}
       <AdminEditForm
-        user={user}
+        user={{
+          id: user.id,
+          email: user.email,
+          username: user.username,
+          displayName: user.displayName,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          status: user.status,
+        }}
         subscription={{
           value: plan.override === "pro" || plan.override === "ultra" ? plan.override : "standard",
           legitimateLimit: planCatalog()[plan.legitimate].cards,

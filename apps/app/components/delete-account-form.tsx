@@ -9,7 +9,7 @@ export function DeleteAccountForm({ username, action = deleteAccountAction }: { 
   return (
     <form action={formAction} className="panel space-y-3 p-5">
       <h2 className="font-semibold">Delete account</h2>
-      <p className="text-sm text-nc-muted">This removes the card, sessions, and profile photo.</p>
+      <p className="text-sm text-nc-muted">This removes every card, photo, and session. A paid subscription is canceled right away, without a refund for the time left.</p>
       <label className="block text-sm">Current password
         <input className="field mt-1" name="current" type="password" autoComplete="current-password" required />
       </label>
