@@ -57,6 +57,8 @@ describe("database behavior", { skip }, () => {
     const key = `dbtest:${crypto.randomUUID()}`;
     const results = await Promise.all(Array.from({ length: 40 }, () => rateLimit(key, "login")));
     assert.equal(results.filter((result) => result.ok).length, 8);
+    // Sign-in still checks the attempt that starts the lock, so exactly one may say so.
+    assert.equal(results.filter((result) => !result.ok && !result.wasLocked).length, 1);
     assert.equal(await isLocked(key), true);
   });
 

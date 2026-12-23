@@ -16,7 +16,9 @@ import {
 } from "../lib/card-policy";
 import { contentSecurityPolicy } from "../lib/csp";
 import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
-import { isStripeResourceMissing } from "../lib/stripe-error";
+import { isLiveObject, isPaymentRefused, isStripeResourceMissing } from "../lib/stripe-error";
+import { snapshotOf } from "../lib/billing-store";
+import type Stripe from "stripe";
 
 function slots(partial: Array<Partial<CardSlot> & Pick<CardSlot, "id">>): CardSlot[] {
   return partial.map((card) => ({
@@ -154,6 +156,41 @@ describe("stripe mode mismatch", () => {
     assert.equal(isStripeResourceMissing(new Error("No such subscription: 'sub_123'")), true);
     assert.equal(isStripeResourceMissing(new Error("Rate limit")), false);
     assert.equal(isStripeResourceMissing(null), false);
+  });
+
+  it("knows when a missing customer is a live one that may still be charged", () => {
+    assert.equal(isLiveObject(new Error("No such customer: 'cus_1'; a similar object exists in live mode, but a test mode key was used to make this request.")), true);
+    assert.equal(isLiveObject(new Error("No such customer: 'cus_1'; a similar object exists in test mode, but a live mode key was used to make this request.")), false);
+    assert.equal(isLiveObject(new Error("No such customer: 'cus_1'")), false);
+  });
+
+  it("tells a refused payment from any other failure", () => {
+    assert.equal(isPaymentRefused({ statusCode: 402, code: "card_declined" }), true);
+    assert.equal(isPaymentRefused({ statusCode: 500 }), false);
+    assert.equal(isPaymentRefused(null), false);
+  });
+});
+
+describe("cancellations", () => {
+  const stripeSub = (fields: object) =>
+    snapshotOf({
+      id: "sub_1",
+      customer: "cus_1",
+      created: 1,
+      status: "active",
+      metadata: {},
+      cancel_at: null,
+      cancel_at_period_end: false,
+      items: { data: [{ price: { id: "price_pro" }, current_period_end: 1_800_000_000 }] },
+      ...fields,
+    } as unknown as Stripe.Subscription);
+
+  it("sees a cancellation from the portal, which sets only cancel_at", () => {
+    const canceled = stripeSub({ cancel_at: 1_790_000_000 });
+    assert.equal(canceled.cancelAtPeriodEnd, true);
+    assert.equal(canceled.periodEnd, 1_790_000_000);
+    assert.equal(stripeSub({ cancel_at_period_end: true }).cancelAtPeriodEnd, true);
+    assert.deepEqual([stripeSub({}).cancelAtPeriodEnd, stripeSub({}).periodEnd], [false, 1_800_000_000]);
   });
 });
 

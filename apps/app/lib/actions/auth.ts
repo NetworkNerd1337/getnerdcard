@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
 import { duplicateKey, findUserByEmail, findUserById, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
@@ -23,7 +23,7 @@ import { mfaKey, spendBackupCode, spendTotp } from "@/lib/second-factor";
 import { getAuthSecret } from "@/lib/secrets";
 import { clearSessionCookie, createSession, getSession, revokeAllSessions, revokeOwnSession, revokeSession } from "@/lib/session";
 import { appUrl, safeNext } from "@/lib/time";
-import { consumeToken, issueToken, resetLink, verifyLink } from "@/lib/tokens";
+import { consumeToken, issueToken, resetLink, revokeTokens, verifyLink } from "@/lib/tokens";
 import { usernameMessage } from "@/lib/username";
 
 async function finishLogin(userId: string, meta: { ip: string; userAgent: string }, next: string): Promise<never> {
@@ -46,6 +46,10 @@ function sendCode(to: string, code: string): Promise<boolean> {
   });
 }
 
+function loginKey(email: string): string {
+  return `login:email:${sha256Hex(email)}`;
+}
+
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const blocked = await assertSameOrigin();
   if (blocked) return { error: blocked };
@@ -54,11 +58,14 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   const next = safeNext(String(formData.get("next") || ""));
   if (!email || !password) return { error: "Email or password is incorrect." };
   const meta = await requestMeta();
-  const emailKey = `login:email:${sha256Hex(email)}`;
+  const emailKey = loginKey(email);
   const ipKey = `login:ip:${meta.ip || "unknown"}`;
   // The attempt is counted before the password is checked. Counting afterwards let a burst of
-  // parallel guesses all pass the lock. A correct password clears the count.
-  if ((await isLocked(ipKey)) || !(await rateLimit(emailKey, "login")).ok) return { error: "Too many attempts. Try again later." };
+  // parallel guesses all pass the lock. A correct password clears the count. The attempt that starts a
+  // lock is still checked, or the owner's right password would only lengthen a lock someone else caused.
+  if (await isLocked(ipKey)) return { error: "Too many attempts. Try again later." };
+  const attempt = await rateLimit(emailKey, "login");
+  if (!attempt.ok && attempt.wasLocked) return { error: attempt.message };
 
   const user = await findUserByEmail(email);
   const valid = await verifyPassword(password, user?.passwordHash ?? null);
@@ -210,6 +217,7 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   const meta = await requestMeta();
   const limited = await rateLimit(`register:ip:${meta.ip || "unknown"}`, "register");
   if (!limited.ok) return { error: limited.message };
+  if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
   // Every check below runs whether or not the address has an account. An error that only a new
   // address could trigger would tell a stranger which addresses are registered.
   const existing = await findUserByEmail(email);
@@ -219,7 +227,6 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   if (!assessment.ok) return { error: assessment.reasons[0] };
   if (password !== confirm) return { error: "Those passwords don't match." };
   if (!username.ok) return { error: usernameMessage(username.reason) };
-  if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
   const passwordHash = await hashPassword(password);
   const sent = { ok: "Check your email for a confirmation link." };
   const unsent = { error: "We could not send the confirmation email. Try again in a few minutes." };
@@ -233,28 +240,36 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
     return mailed ? sent : unsent;
   }
 
-  const id = pending?.id ?? crypto.randomUUID();
   const now = sql`UTC_TIMESTAMP(3)`;
-  const values = { username: username.value, passwordHash, termsAcceptedAt: now, termsVersion: TERMS_VERSION, updatedAt: now };
+  if (pending) {
+    // Two people may have typed this address, and nobody has proved the inbox is theirs. Keeping either
+    // password would let one of them into the account the other confirms. Whoever opens the link sets it.
+    await (await getDb())
+      .update(users)
+      .set({ passwordHash: null, updatedAt: now })
+      .where(and(eq(users.id, pending.id), isNull(users.emailVerifiedAt)));
+    await revokeTokens(pending.id, "email_verify");
+    await audit({ action: "register_again", userId: pending.id, ip: meta.ip, userAgent: meta.userAgent });
+    return (await sendFinishSignup(pending.id, email)) ? sent : unsent;
+  }
+
+  const id = crypto.randomUUID();
   try {
-    const db = await getDb();
-    if (pending) {
-      // Signing up again before confirming replaces the first try. Otherwise the password typed
-      // last is dropped without a word, and the person cannot sign in after confirming.
-      await db.update(users).set(values).where(and(eq(users.id, id), sql`${users.emailVerifiedAt} IS NULL`));
-    } else {
-      await db.insert(users).values({
-        ...values,
-        id,
-        email,
-        role: "user",
-        status: "active",
-        displayName: "",
-        publicProfile: true,
-        mfaRequired: false,
-        createdAt: now,
-      });
-    }
+    await (await getDb()).insert(users).values({
+      id,
+      email,
+      username: username.value,
+      passwordHash,
+      role: "user",
+      status: "active",
+      displayName: "",
+      publicProfile: true,
+      mfaRequired: false,
+      termsAcceptedAt: now,
+      termsVersion: TERMS_VERSION,
+      createdAt: now,
+      updatedAt: now,
+    });
   } catch (error) {
     const key = duplicateKey(error);
     if (key === "username") return { error: usernameMessage("taken") };
@@ -273,7 +288,17 @@ async function sendVerification(userId: string, email: string, intro: string): P
   return trySendMail("verify-email", {
     to: email,
     subject: "Confirm your NerdCard email",
-    text: `${intro}\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
+    text: `${intro}\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours. If you did not sign up, ignore this email.`,
+  });
+}
+
+/** Confirms the address and sets the password in one step, for an account that has no password yet. */
+async function sendFinishSignup(userId: string, email: string): Promise<boolean> {
+  const raw = await issueToken({ userId, purpose: "password_reset", hours: VERIFY_HOURS });
+  return trySendMail("finish-signup", {
+    to: email,
+    subject: "Finish creating your NerdCard",
+    text: `This email was used to sign up more than once. Choose your password to finish:\n\n${resetLink(raw)}\n\nThis link expires in 24 hours. If you did not sign up, ignore this email.`,
   });
 }
 
@@ -288,7 +313,8 @@ export async function resendVerificationAction(_prev: ActionState, formData: For
   if (!email) return generic;
   const user = await findUserByEmail(email);
   if (!user || user.emailVerifiedAt) return generic;
-  await sendVerification(user.id, email, "Confirm your email:");
+  if (user.passwordHash) await sendVerification(user.id, email, "Confirm your email:");
+  else await sendFinishSignup(user.id, email);
   return generic;
 }
 
@@ -343,6 +369,7 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
   }).where(eq(users.id, consumed.userId));
   await revokeAllSessions(consumed.userId);
   const [user] = await (await getDb()).select().from(users).where(eq(users.id, consumed.userId)).limit(1);
+  if (user) await clearRateLimit(loginKey(user.email));
   if (user) await notify(user, "Your NerdCard password changed", ["Your password was just set. If this was not you, contact support."]);
   await audit({ action: "password_reset_complete", userId: consumed.userId, ip: meta.ip, userAgent: meta.userAgent });
   return { ok: "Password saved. You can sign in." };

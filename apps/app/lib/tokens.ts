@@ -13,12 +13,8 @@ export async function issueToken(input: {
 }): Promise<string> {
   const raw = randomToken();
   const secret = await getAuthSecret();
-  const db = (await getDb());
-  await db
-    .update(emailTokens)
-    .set({ usedAt: sql`UTC_TIMESTAMP(3)` })
-    .where(and(eq(emailTokens.userId, input.userId), eq(emailTokens.purpose, input.purpose), isNull(emailTokens.usedAt)));
-  await db.insert(emailTokens).values({
+  await revokeTokens(input.userId, input.purpose);
+  await (await getDb()).insert(emailTokens).values({
     id: crypto.randomUUID(),
     userId: input.userId,
     purpose: input.purpose,
@@ -28,6 +24,13 @@ export async function issueToken(input: {
     createdAt: sql`UTC_TIMESTAMP(3)`,
   });
   return raw;
+}
+
+export async function revokeTokens(userId: string, purpose: string): Promise<void> {
+  await (await getDb())
+    .update(emailTokens)
+    .set({ usedAt: sql`UTC_TIMESTAMP(3)` })
+    .where(and(eq(emailTokens.userId, userId), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt)));
 }
 
 export async function consumeToken(raw: string, purpose: string): Promise<{ userId: string; payload: string | null } | null> {

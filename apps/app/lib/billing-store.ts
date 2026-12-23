@@ -15,7 +15,12 @@ function unixToSql(seconds: number | null | undefined): string | null {
   return new Date(seconds * 1000).toISOString().slice(0, 23).replace("T", " ");
 }
 
-function snapshotOf(subscription: Stripe.Subscription): SubscriptionSnapshot {
+/** The customer portal schedules an end with `cancel_at` and leaves `cancel_at_period_end` false. */
+export function isCanceling(subscription: Stripe.Subscription): boolean {
+  return subscription.cancel_at_period_end || Boolean(subscription.cancel_at);
+}
+
+export function snapshotOf(subscription: Stripe.Subscription): SubscriptionSnapshot {
   const item = subscription.items.data[0];
   return {
     subscriptionId: subscription.id,
@@ -23,8 +28,8 @@ function snapshotOf(subscription: Stripe.Subscription): SubscriptionSnapshot {
     priceId: item?.price.id ?? null,
     planHint: subscription.metadata?.plan ?? null,
     status: subscription.status,
-    cancelAtPeriodEnd: subscription.cancel_at_period_end,
-    periodEnd: item?.current_period_end ?? null,
+    cancelAtPeriodEnd: isCanceling(subscription),
+    periodEnd: subscription.cancel_at ?? item?.current_period_end ?? null,
     created: subscription.created,
   };
 }

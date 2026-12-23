@@ -2,7 +2,7 @@ import { portalAction } from "@/lib/actions/billing";
 import { cardOnFile, displayPrice, publishableKey, refreshSubscription } from "@/lib/billing";
 import { accountPlan } from "@/lib/cards";
 import { PlanCheckout } from "@/components/plan-checkout";
-import { planCatalog, stripeConfigured } from "@/lib/plan";
+import { planCatalog, stripeConfigured, stripeGrantsPlan } from "@/lib/plan";
 import { getSession } from "@/lib/session";
 
 export const metadata = { title: "Plans & billing" };
@@ -58,7 +58,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       ) : (
         <>
           {card ? <p className="text-sm text-nc-muted">Card on file from Stripe: {card.brand} ···· {card.last4}, expires {card.expMonth}/{card.expYear}. NerdCard does not store this.</p> : null}
-          <PlanCheckout ready={ready} publishableKey={ready ? publishableKey() : ""} prices={{ proMonth, proYear, ultraMonth, ultraYear }} />
+          <PlanCheckout ready={ready} publishableKey={ready ? publishableKey() : ""} prices={{ proMonth, proYear, ultraMonth, ultraYear }} subscribed={stripeGrantsPlan(plan.status)} />
           <form action={portalAction}>
             <button className="btn btn-ghost" disabled={!plan.stripeCustomerId}>Manage payment method</button>
           </form>

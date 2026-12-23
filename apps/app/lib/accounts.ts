@@ -29,6 +29,9 @@ export async function countActiveAdmins(exceptId?: string): Promise<number> {
 export async function usernameAvailable(name: string, exceptUserId?: string): Promise<
   { ok: true; value: string } | { ok: false; reason: "invalid" | "reserved" | "taken" }
 > {
+  // A name that was reserved after someone took it must not block the rest of their form.
+  const own = exceptUserId ? await findUserById(exceptUserId) : null;
+  if (own && own.username === name.trim().toLowerCase()) return { ok: true, value: own.username };
   const format = validateUsernameFormat(name);
   if (!format.ok) return format;
   const [reserved] = await (await getDb())

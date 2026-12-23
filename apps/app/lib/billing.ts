@@ -1,12 +1,12 @@
 import Stripe from "stripe";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { dbBillingStore } from "@/lib/billing-store";
+import { dbBillingStore, isCanceling } from "@/lib/billing-store";
 import { subscriptionEnded, syncSubscription } from "@/lib/card-policy";
 import { reconcileUserCards, subscriptionRow } from "@/lib/cards";
 import { getDb } from "@/lib/db";
 import { PRICE_FALLBACK, planForPrice, priceEnv, stripeConfigured, stripeGrantsPlan, type PlanId } from "@/lib/plan";
 import { subscriptions, type UserRow } from "@/lib/schema";
-import { isStripeResourceMissing, logStripeError } from "@/lib/stripe-error";
+import { isLiveObject, isPaymentRefused, isStripeResourceMissing, logStripeError } from "@/lib/stripe-error";
 import { appUrl } from "@/lib/time";
 
 let stripeClient: Stripe | null = null;
@@ -100,9 +100,10 @@ export async function refreshSubscription(userId: string, force = false): Promis
   if (refreshedAt.size > 5000) refreshedAt.clear();
   refreshedAt.set(userId, Date.now());
   const row = await subscriptionRow(userId);
-  if (!row?.stripeCustomerId) return;
   try {
-    await syncFromStripe(userId, { timeout: 5000, maxNetworkRetries: 0 });
+    if (row?.stripeCustomerId) await syncFromStripe(userId, { timeout: 5000, maxNetworkRetries: 0 });
+    // No Stripe customer means a free, complimentary, or admin-set plan. Its paused personas still need checking.
+    else await reconcileUserCards(userId);
   } catch (error) {
     logStripeError(error, "refresh");
   }
@@ -135,13 +136,23 @@ export async function cancelAllSubscriptions(userId: string): Promise<boolean> {
   try {
     const list = await client.subscriptions.list({ customer: row.stripeCustomerId, status: "all", limit: 100 });
     for (const subscription of list.data) {
-      if (!subscriptionEnded(subscription.status)) await client.subscriptions.cancel(subscription.id);
+      if (!subscriptionEnded(subscription.status)) await cancelNow(client, subscription.id);
     }
     return true;
   } catch (error) {
-    if (isStripeResourceMissing(error)) return true;
+    // A test key cannot see a live customer. That customer may still be paying.
+    if (isStripeResourceMissing(error) && !isLiveObject(error)) return true;
     logStripeError(error, "cancel-for-deletion");
     return false;
+  }
+}
+
+/** Cancels at once. A subscription that ended a moment ago, on its own or in another tab, counts as done. */
+async function cancelNow(client: Stripe, id: string): Promise<void> {
+  try {
+    await client.subscriptions.cancel(id);
+  } catch (error) {
+    if (!isStripeResourceMissing(error)) throw error;
   }
 }
 
@@ -167,17 +178,23 @@ async function createCustomer(client: Stripe, user: UserRow): Promise<string> {
   return (await subscriptionRow(user.id))?.stripeCustomerId ?? customer.id;
 }
 
-/** Ends a first payment that was never finished, and voids its invoice so an old tab cannot pay it. */
-async function abandon(client: Stripe, subscription: Stripe.Subscription): Promise<void> {
-  await client.subscriptions.cancel(subscription.id);
+/**
+ * Ends a first payment that was never finished. The invoice is voided first, so an old tab can no longer
+ * pay it. False means the payment went through in the meantime, and the subscription must stay.
+ */
+async function abandon(client: Stripe, subscription: Stripe.Subscription): Promise<boolean> {
   const invoice = subscription.latest_invoice;
-  if (!invoice || typeof invoice === "string" || !invoice.id || invoice.status !== "open") return;
-  try {
-    await client.invoices.voidInvoice(invoice.id);
-  } catch (error) {
-    // Stripe may have closed the invoice with the subscription. There is nothing left to pay either way.
-    logStripeError(error, "void-abandoned-invoice");
+  if (invoice && typeof invoice !== "string" && invoice.id && invoice.status === "open") {
+    try {
+      await client.invoices.voidInvoice(invoice.id);
+    } catch (error) {
+      logStripeError(error, "void-abandoned-invoice");
+    }
   }
+  const latest = await client.subscriptions.retrieve(subscription.id);
+  if (stripeGrantsPlan(latest.status)) return false;
+  if (!subscriptionEnded(latest.status)) await cancelNow(client, latest.id);
+  return true;
 }
 
 export type CheckoutResult = { clientSecret: string } | { message: string } | { error: string };
@@ -195,13 +212,16 @@ export async function beginCheckout(user: UserRow, plan: Exclude<PlanId, "free">
     const item = current.items.data[0];
     const samePrice = item?.price.id === price;
     if (stripeGrantsPlan(current.status) && item) {
-      const result = samePrice ? await keepPlan(client, current) : await switchPlan(client, current, item.id, price, plan, user.id);
+      const result = samePrice ? await keepPlan(client, current) : await switchPlan(client, current, item, price, interval, plan, user.id);
       await syncFromStripe(user.id);
       return result;
     }
     const secret = clientSecretOf(current);
     if (samePrice && secret) return { clientSecret: secret };
-    await abandon(client, current);
+    if (!(await abandon(client, current))) {
+      await syncFromStripe(user.id);
+      return { message: "Your earlier payment just went through. Refresh the page to see your plan." };
+    }
   }
 
   const created = await client.subscriptions.create(
@@ -222,33 +242,55 @@ export async function beginCheckout(user: UserRow, plan: Exclude<PlanId, "free">
   return secret ? { clientSecret: secret } : { message: "Your plan is updating." };
 }
 
+/** Removes a scheduled end, in the form it was set. Empty when none is scheduled. */
+function renewAgain(current: Stripe.Subscription): Pick<Stripe.SubscriptionUpdateParams, "cancel_at" | "cancel_at_period_end"> {
+  if (current.cancel_at_period_end) return { cancel_at_period_end: false };
+  return current.cancel_at ? { cancel_at: "" } : {};
+}
+
 async function keepPlan(client: Stripe, current: Stripe.Subscription): Promise<CheckoutResult> {
-  if (current.cancel_at_period_end) {
-    await client.subscriptions.update(current.id, { cancel_at_period_end: false });
+  if (isCanceling(current)) {
+    await client.subscriptions.update(current.id, renewAgain(current));
     return { message: "Your plan will renew. The cancellation was removed." };
   }
   const secret = current.status === "past_due" ? clientSecretOf(current) : null;
   return secret ? { clientSecret: secret } : { message: "You are already on this plan." };
 }
 
+/**
+ * Moves a paying customer to another price, paid for now. Left to the next invoice, a yearly plan could
+ * run for a year before the difference is due, or end without it. Everything is one request that Stripe
+ * refuses as a whole when the card is declined, so the old plan stays exactly as it was.
+ */
 async function switchPlan(
   client: Stripe,
   current: Stripe.Subscription,
-  itemId: string,
+  item: Stripe.SubscriptionItem,
   price: string,
+  interval: "month" | "year",
   plan: Exclude<PlanId, "free">,
   userId: string,
 ): Promise<CheckoutResult> {
-  if (current.cancel_at_period_end) await client.subscriptions.update(current.id, { cancel_at_period_end: false });
-  const updated = await client.subscriptions.update(current.id, {
-    items: [{ id: itemId, price }],
-    payment_behavior: "default_incomplete",
-    proration_behavior: "create_prorations",
-    expand: EXPAND_SECRET,
-    metadata: { userId, plan },
-  });
-  const secret = clientSecretOf(updated);
-  return secret ? { clientSecret: secret } : { message: "Your plan was changed. Any price difference is on your next invoice." };
+  let updated: Stripe.Subscription;
+  try {
+    updated = await client.subscriptions.update(current.id, {
+      ...renewAgain(current),
+      items: [{ id: item.id, price }],
+      payment_behavior: "error_if_incomplete",
+      proration_behavior: "always_invoice",
+      // A new period length starts today. Stripe does not reset the date by itself.
+      ...(item.price.recurring?.interval === interval ? {} : { billing_cycle_anchor: { type: "now" as const } }),
+      expand: ["latest_invoice"],
+      metadata: { userId, plan },
+    });
+  } catch (error) {
+    if (!isPaymentRefused(error)) throw error;
+    logStripeError(error, "switch-plan");
+    return { error: "Your saved payment method was declined or needs approval, so your plan did not change. Update it under Manage payment method, then try again." };
+  }
+  const invoice = updated.latest_invoice;
+  const charged = invoice && typeof invoice !== "string" && invoice.amount_paid > 0;
+  return { message: charged ? "Your plan was changed. The difference was charged to your saved payment method." : "Your plan was changed. Time you already paid for is a credit on your next invoice." };
 }
 
 export async function portalUrl(userId: string): Promise<string | null> {
