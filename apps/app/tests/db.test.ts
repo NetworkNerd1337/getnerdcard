@@ -7,10 +7,10 @@ import type { UserRow } from "../lib/schema";
 /**
  * Locking and one-time use only show up against a real MySQL or MariaDB. These run when
  * TEST_DATABASE_URL names a throwaway database, whose name must contain "test". The app's own
- * startup creates the tables in it.
+ * startup creates the tables in it. On CI a missing database is a failure, not a skip.
  */
 const url = process.env.TEST_DATABASE_URL ?? "";
-const skip = url ? false : "set TEST_DATABASE_URL to run";
+const skip = url || process.env.CI ? false : "set TEST_DATABASE_URL to run";
 
 describe("database behavior", { skip }, () => {
   let db: typeof import("../lib/db");
@@ -18,6 +18,7 @@ describe("database behavior", { skip }, () => {
   const made: string[] = [];
 
   before(async () => {
+    assert.ok(url, "TEST_DATABASE_URL is not set");
     assert.match(new URL(url).pathname, /test/, "TEST_DATABASE_URL must name a test database");
     process.env.DATABASE_URL = url;
     for (const name of ["ASSISTANT_EMAIL", "STRIPE_SECRET_KEY", "SMTP_HOST"]) delete process.env[name];
