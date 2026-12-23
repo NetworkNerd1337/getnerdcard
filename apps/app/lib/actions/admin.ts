@@ -3,9 +3,9 @@
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
-import { countActiveAdmins, duplicateKey, findUserById, usernameAvailable } from "@/lib/accounts";
+import { countActiveAdmins, duplicateKey, findUserById, findUserByUsername, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
-import { cancelAllSubscriptions } from "@/lib/billing";
+import { cancelAllSubscriptions, updateCustomerEmail } from "@/lib/billing";
 import { personasToDelete } from "@/lib/card-policy";
 import { ensureDefaultCard, listCards, personaLabel, reconcileUserCards, saveAccountEdit, storedPlan } from "@/lib/cards";
 import { isRole, INVITE_HOURS } from "@/lib/constants";
@@ -13,6 +13,7 @@ import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
 import { trySendMail } from "@/lib/mail";
+import { withNotice } from "@/lib/notices";
 import { cardLimit, isPlanId } from "@/lib/plan";
 import { backupCodes, reservedUsernames, subscriptions, users } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
@@ -79,7 +80,7 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
     userAgent: meta.userAgent,
     metadata: { role, username: username.value },
   });
-  redirect(`/admin/users/${id}?notice=${invited ? "Invite+sent" : "Account+created,+but+the+invite+email+failed.+Use+Force+password+reset+to+send+another."}`);
+  redirect(withNotice(`/admin/users/${id}`, invited ? "Invite sent" : "Account created, but the invite email failed. Use Force password reset to send another."));
 }
 
 export async function updateUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -135,6 +136,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     if (taken) return { error: taken };
     throw error;
   }
+  if (email !== target.email) await updateCustomerEmail(id, email);
   const meta = await requestMeta();
   if (role !== target.role || status !== target.status || email !== target.email) {
     await revokeAllSessions(id);
@@ -147,7 +149,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     userAgent: meta.userAgent,
     metadata: { role, status, username: username.value, planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name) },
   });
-  redirect(`/admin/users/${id}?notice=User+saved`);
+  redirect(withNotice(`/admin/users/${id}`, "User saved"));
 }
 
 async function loadTarget(id: string) {
@@ -161,16 +163,16 @@ async function loadTarget(id: string) {
 export async function disableUserAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") || "");
   const { error, session, target } = await loadTarget(id);
-  if (error || !session || !target) redirect(`/admin/users/${id}?notice=Could+not+update`);
+  if (error || !session || !target) redirect(withNotice(`/admin/users/${id}`, "Could not update"));
   const next = target.status === "active" ? "disabled" : "active";
   if (target.role === "admin" && target.status === "active" && next === "disabled" && (await countActiveAdmins(target.id)) < 1) {
-    redirect(`/admin/users/${id}?notice=Keep+one+active+admin`);
+    redirect(withNotice(`/admin/users/${id}`, "Keep one active admin"));
   }
   await (await getDb()).update(users).set({ status: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   if (next === "disabled") await revokeAllSessions(id);
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { status: next } });
-  redirect(`/admin/users/${id}?notice=Status+updated`);
+  redirect(withNotice(`/admin/users/${id}`, "Status updated"));
 }
 
 export async function forceResetAction(formData: FormData): Promise<void> {
@@ -187,14 +189,14 @@ export async function forceResetAction(formData: FormData): Promise<void> {
   });
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { forceReset: true } });
-  redirect(`/admin/users/${id}?notice=${mailed ? "Reset+email+sent" : "Password+cleared,+but+the+email+failed.+Try+again."}`);
+  redirect(withNotice(`/admin/users/${id}`, mailed ? "Reset email sent" : "Password cleared, but the email failed. Try again."));
 }
 
 export async function clearMfaAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") || "");
   const { error, session, target } = await loadTarget(id);
   if (error || !session || !target) redirect("/admin/users");
-  if (target.mfaRequired) redirect(`/admin/users/${id}?notice=Email+MFA+is+required`);
+  if (target.mfaRequired) redirect(withNotice(`/admin/users/${id}`, "Email MFA is required"));
   await (await getDb()).update(users).set({
     mfaMethod: null,
     totpSecretEnc: null,
@@ -206,7 +208,7 @@ export async function clearMfaAction(formData: FormData): Promise<void> {
   await revokeAllSessions(id);
   const meta = await requestMeta();
   await audit({ action: "admin_mfa_reset", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent });
-  redirect(`/admin/users/${id}?notice=MFA+cleared`);
+  redirect(withNotice(`/admin/users/${id}`, "MFA cleared"));
 }
 
 export async function verifyUserAction(formData: FormData): Promise<void> {
@@ -216,7 +218,7 @@ export async function verifyUserAction(formData: FormData): Promise<void> {
   await (await getDb()).update(users).set({ emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { emailVerified: true } });
-  redirect(`/admin/users/${id}?notice=Email+marked+verified`);
+  redirect(withNotice(`/admin/users/${id}`, "Email marked verified"));
 }
 
 export async function revokeUserSessionsAction(formData: FormData): Promise<void> {
@@ -226,7 +228,7 @@ export async function revokeUserSessionsAction(formData: FormData): Promise<void
   await revokeAllSessions(id);
   const meta = await requestMeta();
   await audit({ action: "admin_sessions_revoked", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent });
-  redirect(`/admin/users/${id}?notice=Sessions+revoked`);
+  redirect(withNotice(`/admin/users/${id}`, "Sessions revoked"));
 }
 
 export async function deleteUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -246,7 +248,7 @@ export async function deleteUserAction(_prev: ActionState, formData: FormData): 
   const meta = await requestMeta();
   await audit({ action: "admin_user_delete", userId: id, actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { username: target.username } });
   await (await getDb()).delete(users).where(eq(users.id, id));
-  redirect("/admin/users?notice=User+deleted");
+  redirect(withNotice("/admin/users", "User deleted"));
 }
 
 export async function addReservedAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -264,8 +266,9 @@ export async function addReservedAction(_prev: ActionState, formData: FormData):
     isSystem: 0,
   }).onDuplicateKeyUpdate({ set: { reason: String(formData.get("reason") || "Reserved by an admin").slice(0, 255) } });
   const meta = await requestMeta();
-  await audit({ action: "admin_user_update", actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { reserved: name } });
-  redirect("/admin/reserved?notice=Name+reserved");
+  await audit({ action: "admin_reserved_add", actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { name } });
+  const inUse = Boolean(await findUserByUsername(name));
+  redirect(withNotice("/admin/reserved", inUse ? "Name reserved. A user already has it and keeps it until they change it." : "Name reserved"));
 }
 
 export async function removeReservedAction(formData: FormData): Promise<void> {
@@ -273,9 +276,11 @@ export async function removeReservedAction(formData: FormData): Promise<void> {
   if (!gate.session) return;
   const name = String(formData.get("name") || "");
   const [row] = await (await getDb()).select().from(reservedUsernames).where(eq(reservedUsernames.name, name)).limit(1);
-  if (!row || row.isSystem) redirect("/admin/reserved?notice=Built-in+names+stay+reserved");
+  if (!row || row.isSystem) redirect(withNotice("/admin/reserved", "Built-in names stay reserved"));
   await (await getDb()).delete(reservedUsernames).where(eq(reservedUsernames.name, name));
-  redirect("/admin/reserved?notice=Name+released");
+  const meta = await requestMeta();
+  await audit({ action: "admin_reserved_remove", actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { name } });
+  redirect(withNotice("/admin/reserved", "Name released"));
 }
 
 export async function grantPlanAction(formData: FormData): Promise<void> {
@@ -285,8 +290,8 @@ export async function grantPlanAction(formData: FormData): Promise<void> {
   const plan = String(formData.get("plan") || "");
   const target = await findUserById(id);
   if (!target) redirect("/admin/users");
-  const compPlan = plan === "none" ? null : isPlanId(plan) ? plan : null;
-  if (plan !== "none" && !isPlanId(plan)) redirect(`/admin/users/${id}?notice=Choose+a+plan`);
+  const compPlan = isPlanId(plan) && plan !== "free" ? plan : null;
+  if (plan !== "none" && !isPlanId(plan)) redirect(withNotice(`/admin/users/${id}`, "Choose a plan"));
   const now = sql`UTC_TIMESTAMP(3)`;
   await (await getDb()).insert(subscriptions).values({
     userId: id,
@@ -305,5 +310,5 @@ export async function grantPlanAction(formData: FormData): Promise<void> {
     userAgent: meta.userAgent,
     metadata: { compPlan: compPlan ?? "none" },
   });
-  redirect(`/admin/users/${id}?notice=Plan+updated`);
+  redirect(withNotice(`/admin/users/${id}`, "Plan updated"));
 }

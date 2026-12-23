@@ -6,6 +6,23 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Added:** Personas can be renamed and deleted in Profile settings. The link stays the same after a rename. (#27)
+- **Added:** An account's email address can be changed on the Security page. The new address has to be confirmed first, and Stripe gets the new address too. (#26)
+- **Added:** A [user guide](docs/USER_GUIDE.md), an [admin guide](docs/ADMIN_GUIDE.md), and answers to common questions under Help & support. (#37)
+- **Changed:** Plans & billing says how many personas each plan includes, which plan you have, and where to cancel. A paid subscription can be canceled there even when an administrator has set the plan. (#30)
+- **Changed:** Saved contacts include the photo and social links, and use the first and last name from the profile. (#34)
+- **Changed:** Analytics names the personas it counts and can show one of them. The security log, sessions, and the admin audit log use plain words and local times. (#31)
+- **Changed:** An owner's own visits, saves, and taps are not counted while they are signed in. (#36)
+- **Changed:** In the admin portal, the form for reserved names is at the top, releasing a name is in the audit log, the log can be searched by part of a code and has pages, and the two plan settings are explained. (#32)
+- **Fixed:** Public cards are readable in the light theme. (#23)
+- **Fixed:** A reply to a support message goes to the person who wrote it. (#24)
+- **Fixed:** An admin invite that could not be sent for lack of SMTP settings is not recorded as sent. (#25)
+- **Fixed:** Copy link and Share say what happened, also when the browser blocks the clipboard. (#28)
+- **Fixed:** The dashboard does not link to a hidden card, and a paused persona's form is read-only. (#29)
+- **Fixed:** Fields on the Security page and in the admin portal have labels, and their messages are announced. Public cards have a main heading. (#33)
+- **Fixed:** A long persona name does not make the dashboard scroll sideways on a phone. (#40)
+- **Fixed:** Smaller texts that did not match the app, and a doubled full stop in link previews. (#35)
+- **Security:** Status messages on a page come from a fixed list and not from the address.
 - **Security:** The profile page and the admin user page no longer send the account's password hash and encrypted authenticator secret to the browser. Both forms now get only the fields they show.
 - **Security:** Sign-in codes are limited per account, and a code request ends after 5 wrong codes. Before, the limit followed the IP address in a header the visitor can set, so the 6-digit code could be guessed. Password attempts are counted before the password is checked.
 - **Security:** Sign-in no longer follows a `next` address that hides another site behind a tab or line break. The sign-up form gives the same answer whether or not an email has an account. Email links and backup codes work once, even when used twice at the same moment. Replacing an authenticator asks for a current code or a backup code, the same as turning it off.

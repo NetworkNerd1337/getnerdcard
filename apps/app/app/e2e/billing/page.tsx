@@ -1,6 +1,6 @@
 import { PreviewShell } from "@/components/preview-shell";
 import { PlanCheckout } from "@/components/plan-checkout";
-import { PRICE_FALLBACK } from "@/lib/plan";
+import { PRICE_FALLBACK, planCatalog } from "@/lib/plan";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ export default function BillingPreview() {
         <PlanCheckout
           ready={false}
           publishableKey=""
+          limits={{ pro: planCatalog().pro.cards, ultra: planCatalog().ultra.cards }}
           prices={{
             proMonth: PRICE_FALLBACK.pro.month,
             proYear: PRICE_FALLBACK.pro.year,

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Appearance } from "@stripe/stripe-js";
 import { checkoutAction } from "@/lib/actions/billing";
+import type { PlanChoice } from "@/lib/plan";
 
 const stripes = new Map<string, ReturnType<typeof loadStripe>>();
 
@@ -60,12 +61,23 @@ export function PlanCheckout({
   ready,
   publishableKey,
   prices,
+  limits,
   subscribed = false,
+  current = null,
+  canceling = false,
+  complimentary = [],
 }: {
   ready: boolean;
   publishableKey: string;
   prices: { proMonth: string; proYear: string; ultraMonth: string; ultraYear: string };
+  /** How many personas each plan includes. The host can change them. */
+  limits: { pro: number; ultra: number };
   subscribed?: boolean;
+  /** What Stripe charges for now. */
+  current?: PlanChoice | null;
+  canceling?: boolean;
+  /** Plans that an administrator already gives this account for free. */
+  complimentary?: ("pro" | "ultra")[];
 }) {
   const [interval, setInterval] = useState<"month" | "year">("month");
   const [choice, setChoice] = useState<{ name: string; price: string; cadence: string } | null>(null);
@@ -78,21 +90,26 @@ export function PlanCheckout({
   ] as const;
   return (
     <div className="grid gap-4">
-      <div className="flex gap-2">
-        <button type="button" className={interval === "month" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setInterval("month")}>Monthly</button>
-        <button type="button" className={interval === "year" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setInterval("year")}>Yearly</button>
+      <div className="flex gap-2" role="group" aria-label="Billing period">
+        <button type="button" aria-pressed={interval === "month"} className={interval === "month" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setInterval("month")}>Monthly</button>
+        <button type="button" aria-pressed={interval === "year"} className={interval === "year" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setInterval("year")}>Yearly</button>
       </div>
       {subscribed ? <p className="text-sm text-nc-muted">Choosing another plan changes it now. The difference for the rest of the period is charged to your saved payment method. Time you already paid for becomes a credit.</p> : null}
       <div className="grid gap-3 md:grid-cols-2">
         {plans.map(([id, name, price]) => (
           <article key={id} className="panel p-5">
-            <h3 className="font-display text-2xl">{name}</h3>
+            <h2 className="font-display text-2xl">{name}</h2>
+            <p className="mt-2 text-sm">Up to {limits[id]} personas, each with its own link and QR code.</p>
             <p className="mt-2 text-nc-cyan">{price} / {interval === "month" ? "month" : "year"}</p>
-            {ready ? (
+            {subscribed && !canceling && current === `${id}:${interval}` ? (
+              <p className="mt-4 text-sm font-semibold">This is your plan.</p>
+            ) : !subscribed && complimentary.includes(id) ? (
+              <p className="mt-4 text-sm font-semibold">Included in your complimentary plan.</p>
+            ) : ready ? (
               <form action={action} className="mt-4" onSubmit={() => setChoice({ name, price, cadence: interval === "month" ? "every month" : "every year" })}>
                 <input type="hidden" name="plan" value={id} />
                 <input type="hidden" name="interval" value={interval} />
-                <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Working…" : `${subscribed ? "Choose" : "Subscribe to"} ${name}`}</button>
+                <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Working…" : `${!subscribed ? "Subscribe to" : canceling && current === `${id}:${interval}` ? "Keep" : "Choose"} ${name}`}</button>
               </form>
             ) : (
               <button className="btn btn-ghost mt-4" type="button" disabled>Coming soon</button>
@@ -104,7 +121,7 @@ export function PlanCheckout({
       {state.ok ? <p className="text-sm text-nc-ok" role="status">{state.ok}</p> : null}
       {secret && stripePromise ? (
         <div className="panel p-5">
-          <h3 className="font-display text-xl">Payment</h3>
+          <h2 className="font-display text-xl">Payment</h2>
           <Elements key={secret} stripe={stripePromise} options={{ clientSecret: secret, appearance: appearance() }}>
             <PayBox
               summary={choice ? `${choice.name} renews at ${choice.price} ${choice.cadence} until you cancel. Cancel anytime in Plans & billing or the customer portal. Cancellation takes effect at the end of the period you already paid for.` : "This subscription renews until you cancel. Cancel anytime in Plans & billing. Cancellation takes effect at the end of the current period."}

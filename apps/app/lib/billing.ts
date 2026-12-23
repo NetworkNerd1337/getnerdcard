@@ -124,6 +124,17 @@ async function currentCustomer(client: Stripe, userId: string): Promise<string |
   return null;
 }
 
+/** Stripe sends receipts and failed-payment mail to its own copy of the address. A failure here never undoes the change. */
+export async function updateCustomerEmail(userId: string, email: string): Promise<void> {
+  try {
+    const client = stripe();
+    const row = client ? await subscriptionRow(userId) : null;
+    if (client && row?.stripeCustomerId) await client.customers.update(row.stripeCustomerId, { email }, { timeout: 5_000, maxNetworkRetries: 1 });
+  } catch (error) {
+    logStripeError(error, "customer-email");
+  }
+}
+
 /**
  * Ends every subscription before an account is deleted. Without this, Stripe keeps charging someone who
  * can no longer sign in to cancel. False means Stripe did not confirm, and the account must stay.

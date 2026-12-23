@@ -40,13 +40,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         <Link className="btn btn-primary" href="/admin/users/new">Create user</Link>
       </div>
       <form className="mt-4 flex flex-wrap gap-2">
-        <input className="field max-w-xs" name="q" defaultValue={q} placeholder="Search" />
-        <select className="field max-w-40" name="role" defaultValue={sp.role || ""}>
+        <input className="field max-w-xs" name="q" defaultValue={q} aria-label="Search by username, email, or display name" placeholder="Username, email, or name" />
+        <select className="field max-w-40" name="role" aria-label="Role" defaultValue={sp.role || ""}>
           <option value="">Any role</option>
           <option value="user">User</option>
           <option value="admin">Admin</option>
         </select>
-        <select className="field max-w-40" name="status" defaultValue={sp.status || ""}>
+        <select className="field max-w-40" name="status" aria-label="Status" defaultValue={sp.status || ""}>
           <option value="">Any status</option>
           <option value="active">Active</option>
           <option value="disabled">Disabled</option>
@@ -68,7 +68,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               const count = Number(counts.find((row) => row.userId === user.id)?.n ?? 0);
               return (
               <tr key={user.id} className="border-t border-nc-line">
-                <td className="py-2"><Link className="text-nc-cyan" href={`/admin/users/${user.id}`}>{user.username}</Link></td>
+                <td className="py-2"><Link className="inline-block py-1 text-nc-cyan" href={`/admin/users/${user.id}`}>{user.username}</Link></td>
                 <td>{user.email}</td>
                 <td>{user.role}</td>
                 <td>{user.status}</td>

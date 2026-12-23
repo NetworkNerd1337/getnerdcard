@@ -25,7 +25,7 @@ export default async function SharePage() {
         <CopyLink url={url} />
         {live ? (
           <>
-            <img className="mt-4 rounded-xl bg-white p-2" src={`/api/qr/${session.user.username}/${card.slug}`} alt="" width={240} height={240} />
+            <img className="mt-4 rounded-xl bg-white p-2" src={`/api/qr/${session.user.username}/${card.slug}`} alt={`QR code for ${url}`} width={240} height={240} />
             <a className="btn btn-primary mt-4" href={`/api/qr/${session.user.username}/${card.slug}?download=1`}>Download QR</a>
           </>
         ) : null}

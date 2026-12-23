@@ -48,6 +48,12 @@ body {
   border-radius: 1.25rem;
 }
 
+/* A public card stays dark in both themes. This has to follow .panel, which would paint it white in the light one. */
+.card-face {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
 /* Solid sheet. .panel uses a translucent card color, which lets the page show through dialogs. */
 .panel-solid { background: var(--bg); }
 

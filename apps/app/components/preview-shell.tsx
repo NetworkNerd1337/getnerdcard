@@ -7,6 +7,7 @@ export const previewUser: ShellUser = {
   role: "user",
   avatarUrl: "/brand/nc-monogram.webp",
   plan: "Free",
+  cardIsPublic: true,
 };
 
 export function PreviewShell({ children }: { children: React.ReactNode }) {

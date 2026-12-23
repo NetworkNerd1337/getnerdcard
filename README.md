@@ -9,7 +9,12 @@ The marketing site is `apps/web` (getnerdcard.com). The product is `apps/app` (a
 ## Docs
 
 - [Project charter](docs/PROJECT_CHARTER.md): scope and decision log.
+- [User guide](docs/USER_GUIDE.md): cards, personas, sharing, plans, and security for people who use NerdCard.
+- [Admin guide](docs/ADMIN_GUIDE.md): the admin portal.
 - [Deployment](docs/DEPLOYMENT.md): Hostinger settings, env vars, migrations, and bootstrap accounts.
+- [Stripe setup](docs/STRIPE_SETUP.md): prices, keys, webhook, and customer portal.
+- [Search](docs/SEO.md): page titles, keywords, and the steps outside the repo.
+- [Payments and privacy](docs/COMPLIANCE.md) and [legal drafts](docs/LEGAL.md).
 
 ## Local development
 
@@ -37,9 +42,9 @@ Next.js (App Router), React, TypeScript, Tailwind CSS, Drizzle ORM, mysql2, and 
 
 ## Bootstrap accounts
 
-If `ADMIN_EMAIL` and `ADMIN_USERNAME` are set and no admin exists, startup creates that admin (verified email, no password) and emails a 72-hour set-password link once.
+If `ADMIN_EMAIL` and `ADMIN_USERNAME` are set and no account uses either of them, startup creates that admin (verified email, no password) and emails a 72-hour set-password link once. Other admins do not matter for this.
 
-If `ASSISTANT_EMAIL` is set, startup also creates the assistant account the same way. Username defaults to `grokbot`. Set `ASSISTANT_EMAIL=networknerd1337@mail.grokbot.com`. The role is `user` unless `ASSISTANT_ROLE=admin`. Email MFA is required. Details are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+If `ASSISTANT_EMAIL` is set, startup also creates the assistant account the same way. Username defaults to `grokbot`. Leave `ASSISTANT_EMAIL` empty to skip it. The role is `user` unless `ASSISTANT_ROLE=admin`. Email MFA is required. Details are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Deployment
 

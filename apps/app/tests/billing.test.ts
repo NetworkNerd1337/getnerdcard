@@ -15,7 +15,7 @@ import {
   type SubscriptionSnapshot,
 } from "../lib/card-policy";
 import { contentSecurityPolicy } from "../lib/csp";
-import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
+import { PRICE_FALLBACK, cardLimit, choiceForPrice, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
 import { isLiveObject, isPaymentRefused, isStripeResourceMissing } from "../lib/stripe-error";
 import { snapshotOf } from "../lib/billing-store";
 import type Stripe from "stripe";
@@ -77,6 +77,16 @@ describe("plan limits", () => {
     assert.equal(planForPrice("price_unknown", env), null);
     assert.equal(stripeConfigured({}), false);
     assert.equal(stripeConfigured({ ...env, STRIPE_SECRET_KEY: "sk_test", STRIPE_PUBLISHABLE_KEY: "pk_test" }), true);
+  });
+});
+
+describe("the plan someone has now", () => {
+  it("knows the plan and interval behind a price, and no other price", () => {
+    const env = { STRIPE_PRICE_PRO_MONTHLY: "price_pm", STRIPE_PRICE_PRO_YEARLY: "price_py", STRIPE_PRICE_ULTRA_MONTHLY: "price_um", STRIPE_PRICE_ULTRA_YEARLY: "price_uy" };
+    assert.equal(choiceForPrice("price_py", env), "pro:year");
+    assert.equal(choiceForPrice("price_um", env), "ultra:month");
+    for (const other of ["price_old", "", null]) assert.equal(choiceForPrice(other, env), null);
+    assert.equal(choiceForPrice("", {}), null, "an unset price is not a plan");
   });
 });
 

@@ -5,16 +5,16 @@ import { ShareButton } from "@/components/share-button";
 import { TrackedLink } from "@/components/tracked-link";
 
 /** `live` is false in the owner's preview of a hidden or paused card, whose links and QR code answer 404. */
-export function CardView({ card, live = true }: { card: PublicCard; live?: boolean }) {
+export function CardView({ card, live = true, heading: Heading = "h2" }: { card: PublicCard; live?: boolean; heading?: "h1" | "h2" }) {
   const photo = avatarSrc(card.username, card.slug, card.avatarVersion);
   const cardQuery = `card=${encodeURIComponent(card.slug)}`;
   return (
-    <article className="card-face panel overflow-hidden bg-[#07182e] text-[#e7f2fb]" style={{ ["--accent" as string]: ACCENTS[card.accent] }}>
+    <article data-theme="dark" className="card-face panel overflow-hidden" style={{ ["--accent" as string]: ACCENTS[card.accent] }}>
       <div className="card-hero px-6 pb-6 pt-8 text-center">
         <img src={photo} alt="" width={128} height={128} className="card-photo mx-auto h-28 w-28 rounded-full border object-cover" />
-        <h2 className="font-display mt-4 text-3xl font-semibold">
+        <Heading className="font-display mt-4 text-3xl font-semibold">
           {card.name} {card.pronouns ? <span className="text-base font-normal text-slate-300">({card.pronouns})</span> : null}
-        </h2>
+        </Heading>
         {card.title || card.company ? (
           <p className="card-accent mt-1">{[card.title, card.company].filter(Boolean).join(" · ")}</p>
         ) : null}
@@ -47,7 +47,7 @@ export function CardView({ card, live = true }: { card: PublicCard; live?: boole
               <ShareButton url={card.url} />
             </div>
             <img src={`/api/qr/${card.username}/${card.slug}`} alt={`QR code for ${card.url}`} width={220} height={220} className="mx-auto mt-2 rounded-xl bg-white p-2" />
-            <a className="card-accent text-center text-sm" href={`/api/qr/${card.username}/${card.slug}?download=1`}>Download QR</a>
+            <a className="card-accent mx-auto px-3 py-2 text-center text-sm" href={`/api/qr/${card.username}/${card.slug}?download=1`}>Download QR</a>
           </>
         ) : null}
       </div>

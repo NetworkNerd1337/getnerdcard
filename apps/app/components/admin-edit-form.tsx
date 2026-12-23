@@ -75,8 +75,8 @@ export function AdminEditForm({
         <label className="text-sm">Username<input className="field mt-1" name="username" defaultValue={user.username} /></label>
         <label className="text-sm">Display name<input className="field mt-1" name="display_name" defaultValue={user.displayName} /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <input className="field" name="first_name" defaultValue={user.firstName} placeholder="First name" />
-          <input className="field" name="last_name" defaultValue={user.lastName} placeholder="Last name" />
+          <label className="text-sm">First name<input className="field mt-1" name="first_name" defaultValue={user.firstName} /></label>
+          <label className="text-sm">Last name<input className="field mt-1" name="last_name" defaultValue={user.lastName} /></label>
         </div>
         <label className="text-sm">Role
           <select className="field mt-1" name="role" defaultValue={user.role}>
@@ -91,7 +91,7 @@ export function AdminEditForm({
             <option value="ultra">Pro Ultra</option>
           </select>
         </label>
-        <p className="text-sm text-nc-muted">Standard follows the real Stripe plan for this account, or Free. Pro and Pro Ultra are administrator overrides and do not change Stripe.</p>
+        <p className="text-sm text-nc-muted">Standard uses what the person pays for or the complimentary plan above. Pro and Pro Ultra replace both, turn off buying a plan, and do not change Stripe. Lowering this deletes extra personas after you confirm.</p>
         <label className="text-sm">Status
           <select className="field mt-1" name="status" defaultValue={user.status}>
             <option value="active">Active</option>
@@ -151,8 +151,8 @@ export function AdminEditForm({
         <input type="hidden" name="id" value={user.id} />
         <h2 className="font-semibold">Delete user</h2>
         <p className="text-sm text-nc-muted">Deletes every card and photo. A paid subscription is canceled in Stripe right away, without a refund.</p>
-        <input className="field" name="confirm" placeholder={`Type ${user.username}`} />
-        {remove.error ? <p className="text-sm text-nc-danger">{remove.error}</p> : null}
+        <label className="block text-sm">Type {user.username} to confirm<input className="field mt-1" name="confirm" autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
+        {remove.error ? <p className="text-sm text-nc-danger" role="alert">{remove.error}</p> : null}
         <button className="btn btn-danger" disabled={removePending}>Delete</button>
       </form>
     </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AdminNav } from "@/components/admin-nav";
 import { requestMeta } from "@/lib/http";
 import { getSession } from "@/lib/session";
 
@@ -20,14 +21,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
   return (
     <div>
-      <nav className="flex flex-wrap gap-3 border-b border-nc-line px-4 py-3 text-sm" aria-label="Admin">
-        <Link href="/admin">Overview</Link>
-        <Link href="/admin/users">Users</Link>
-        <Link href="/admin/audit">Audit log</Link>
-        <Link href="/admin/reserved">Reserved names</Link>
-        <Link href="/dashboard">Exit</Link>
-      </nav>
-      <div className="mx-auto max-w-6xl px-4 py-6">{children}</div>
+      <AdminNav />
+      <main id="content" className="mx-auto max-w-6xl px-4 py-6">{children}</main>
     </div>
   );
 }

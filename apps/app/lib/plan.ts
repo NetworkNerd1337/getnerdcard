@@ -79,6 +79,17 @@ export function planForPrice(priceId: string, env: Record<string, string | undef
   return null;
 }
 
+export type PlanChoice = `${"pro" | "ultra"}:${"month" | "year"}`;
+
+/** Which plan and interval a Stripe price stands for, or null for a price that is no longer on sale. */
+export function choiceForPrice(priceId: string | null, env: Record<string, string | undefined> = process.env): PlanChoice | null {
+  if (!priceId) return null;
+  for (const plan of ["pro", "ultra"] as const) {
+    for (const interval of ["month", "year"] as const) if (priceEnv(plan, interval, env) === priceId) return `${plan}:${interval}`;
+  }
+  return null;
+}
+
 export function stripeConfigured(env: Record<string, string | undefined> = process.env): boolean {
   const secret = (env.STRIPE_SECRET_KEY || "").trim();
   const publishable = (env.STRIPE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "").trim();

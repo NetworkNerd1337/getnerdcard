@@ -18,11 +18,13 @@ export default async function DashboardPage() {
   const stats = await statsFor(user.id, current.id);
   const preview = toPublicCard(user, current, true);
   const live = toPublicCard(user, current) !== null;
+  const main = rows.find((card) => card.isDefault);
+  const open = main ? toPublicCard(user, main) !== null : false;
   const score = completeness(current, user.email, user.username);
   const atLimit = rows.length >= plan.limit;
   const catalog = planCatalog();
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
       <section className="space-y-4">
         <div className="panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -30,16 +32,16 @@ export default async function DashboardPage() {
               <p className="text-xs uppercase tracking-widest text-nc-cyan">{catalog[plan.plan].name}</p>
               <h1 className="page-title">My cards</h1>
             </div>
-            <p className="text-sm text-nc-muted">{rows.length} of {plan.limit}</p>
+            <p className="text-sm text-nc-muted">{rows.length} of {plan.limit} personas</p>
           </div>
-          <ul className="mt-4 grid gap-2">
+          <ul className="mt-4 grid grid-cols-1 gap-2">
             {rows.map((card) => (
               <li key={card.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-48">
                   <p className="truncate font-semibold">{card.label || displayNameOf({ ...card, username: user.username })}</p>
                   <p className="truncate text-xs text-nc-muted">
-                    {card.isDefault ? `Public at ${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${card.slug}`}
-                    {card.status === "inactive" ? " · paused" : ""}
+                    {card.isDefault ? `${card.publicProfile ? "Public at " : ""}${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${card.slug}`}
+                    {card.status === "inactive" ? " · paused" : card.publicProfile ? "" : " · hidden"}
                     {card.id === current.id ? " · editing" : ""}
                   </p>
                 </div>
@@ -56,13 +58,13 @@ export default async function DashboardPage() {
             <p className="mt-4 text-sm text-nc-muted">You are using every persona on {catalog[plan.plan].name}. Upgrade to add another.</p>
           ) : (
             <form action={createCardAction} className="mt-4 flex flex-wrap gap-2">
-              <input className="field max-w-xs" name="label" placeholder="Persona name" required />
+              <input className="field max-w-xs" name="label" aria-label="Persona name" placeholder="Persona name" maxLength={80} autoComplete="off" required />
               <button className="btn btn-primary">Add card</button>
             </form>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             {atLimit ? <Link className="btn btn-primary" href="/dashboard/billing">Upgrade</Link> : null}
-            <Link className="btn btn-ghost" href={`/${user.username}`}>Open public page</Link>
+            {open ? <Link className="btn btn-ghost" href={`/${user.username}`}>Open public page</Link> : <p className="self-center text-sm text-nc-muted">Your public page is off, because your default persona is hidden.</p>}
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -77,7 +79,7 @@ export default async function DashboardPage() {
         <article className="panel p-5">
           <h2 className="font-semibold">Profile completeness</h2>
           <div className="mt-3 h-2 rounded-full bg-nc-bg-3"><div className="h-full rounded-full bg-nc-cyan" style={{ width: `${score}%` }} /></div>
-          <p className="mt-2 text-sm text-nc-muted">{score}% · <Link className="text-nc-cyan" href="/dashboard/profile">Finish this persona</Link></p>
+          <p className="mt-2 text-sm text-nc-muted">{score}%{score < 100 ? <> · <Link className="inline-block py-1 text-nc-cyan" href="/dashboard/profile">Finish this persona</Link></> : " · Every part is filled in."}</p>
         </article>
       </section>
       <section className="space-y-3">

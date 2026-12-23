@@ -13,6 +13,7 @@ export default function DashboardNavPreview() {
         role: "user",
         avatarUrl: "/brand/nc-monogram.webp",
         plan: "Free",
+  cardIsPublic: true,
       }}
     >
       <p>Shell preview</p>

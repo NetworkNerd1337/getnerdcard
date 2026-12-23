@@ -1,7 +1,8 @@
 import nodemailer from "nodemailer";
 import { log } from "@/lib/log";
 
-export type Mail = { to: string; subject: string; text: string };
+/** `replyTo` is for mail about someone else's message. Without it a reply goes to the no-reply sender. */
+export type Mail = { to: string; subject: string; text: string; replyTo?: string };
 
 /** Sign-in waits for its email. The nodemailer defaults are up to ten minutes. */
 export const SMTP_TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
@@ -15,7 +16,7 @@ export async function sendMail(message: Mail): Promise<void> {
   if (!smtpConfigured()) {
     if (process.env.NODE_ENV !== "production") {
       console.log(
-        ["----- nerdcard-email -----", `to: ${message.to}`, `subject: ${message.subject}`, message.text, "----- end-nerdcard-email -----"].join(
+        ["----- nerdcard-email -----", `to: ${message.to}`, `subject: ${message.subject}`, ...(message.replyTo ? [`reply-to: ${message.replyTo}`] : []), message.text, "----- end-nerdcard-email -----"].join(
           "\n",
         ),
       );
@@ -33,7 +34,7 @@ export async function sendMail(message: Mail): Promise<void> {
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
     ...SMTP_TIMEOUTS,
   });
-  await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text });
+  await transport.sendMail({ from, to: message.to, replyTo: message.replyTo, subject: message.subject, text: message.text });
   log("info", "email sent", { subject: message.subject });
 }
 

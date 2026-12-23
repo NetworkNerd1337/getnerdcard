@@ -14,6 +14,7 @@ import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
 import { TERMS_VERSION } from "@/lib/legal";
 import { trySendMail } from "@/lib/mail";
+import { withNotice } from "@/lib/notices";
 import { notify, signInNotice } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -409,5 +410,5 @@ export async function revokeSessionAction(formData: FormData): Promise<void> {
     const meta = await requestMeta();
     await audit({ action: "session_revoked", userId: session.user.id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { scope: "one" } });
   }
-  redirect(`/dashboard/security?notice=${revoked ? "Session+signed+out" : "That+session+was+already+signed+out"}`);
+  redirect(withNotice("/dashboard/security", revoked ? "Session signed out" : "That session was already signed out"));
 }

@@ -1,4 +1,5 @@
-import { recordEvent, tapTarget } from "@/lib/analytics";
+import { tapTarget } from "@/lib/analytics";
+import { countVisit } from "@/lib/visits";
 import { resolvePublic } from "@/lib/public-card";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,6 @@ export async function POST(request: Request) {
   const slug = typeof body.slug === "string" ? body.slug : undefined;
   const resolved = await resolvePublic(body.username, slug).catch(() => null);
   const target = resolved ? tapTarget(resolved.view, body.kind) : null;
-  if (resolved && target) await recordEvent({ userId: resolved.user.id, cardId: resolved.card.id, type: "tap", target });
+  if (resolved && target) await countVisit({ userId: resolved.user.id, cardId: resolved.card.id, type: "tap", target });
   return new Response(null, { status: 204 });
 }

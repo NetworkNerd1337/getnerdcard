@@ -14,13 +14,13 @@ export function LegalDocument({ page }: { page: LegalPage }) {
         </section>
       ))}
       <p className="mt-8 text-sm text-nc-muted">
-        <Link href="/privacy">Privacy</Link>
+        <Link className="inline-block py-1" href="/privacy">Privacy</Link>
         {" · "}
-        <Link href="/terms">Terms</Link>
+        <Link className="inline-block py-1" href="/terms">Terms</Link>
         {" · "}
-        <Link href="/cookies">Cookies</Link>
+        <Link className="inline-block py-1" href="/cookies">Cookies</Link>
         {" · "}
-        <Link href="/acceptable-use">Acceptable use</Link>
+        <Link className="inline-block py-1" href="/acceptable-use">Acceptable use</Link>
       </p>
     </main>
   );

@@ -1,19 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { CopyResult } from "@/components/copy-result";
+import { useCopy } from "@/lib/use-copy";
 
 export function CopyLink({ url }: { url: string }) {
-  const [done, setDone] = useState(false);
+  const [state, copy] = useCopy(url);
   return (
-    <button
-      type="button"
-      className="btn btn-ghost mt-3"
-      onClick={async () => {
-        await navigator.clipboard.writeText(url);
-        setDone(true);
-      }}
-    >
-      {done ? "Copied" : "Copy link"}
-    </button>
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <button type="button" className="btn btn-ghost" onClick={copy}>{state === "copied" ? "Copied" : "Copy link"}</button>
+      <CopyResult state={state} url={url} />
+    </div>
   );
 }

@@ -94,6 +94,11 @@ function validUsername(value: string | undefined): string | null {
 
 /** Sends the invite, or leaves it for the next start. A mail outage must not keep the whole app down. */
 async function inviteOnce(conn: mysql.Connection, secret: string, userId: string, email: string, username: string, kind: BootstrapKind): Promise<void> {
+  // Checked before the link is made, because a new link ends the one a person may have just asked for.
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
+    console.log(JSON.stringify({ level: process.env.NODE_ENV === "production" ? "error" : "info", message: `${kind} bootstrap email not sent; SMTP is not configured` }));
+    return;
+  }
   try {
     await sendInvite(conn, secret, userId, email, username, kind);
   } catch (error) {
@@ -127,11 +132,6 @@ function logBootstrap(kind: BootstrapKind, event: "invalid" | "conflict" | "take
 
 async function sendMail(message: { to: string; subject: string; text: string }): Promise<void> {
   const from = process.env.MAIL_FROM || "NerdCard <noreply@getnerdcard.com>";
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-    if (process.env.NODE_ENV === "production") throw Object.assign(new Error("SMTP is not configured"), { code: "smtp-not-configured" });
-    console.log(JSON.stringify({ level: "info", message: "email not sent; SMTP is not configured" }));
-    return;
-  }
   const transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT || 465),
