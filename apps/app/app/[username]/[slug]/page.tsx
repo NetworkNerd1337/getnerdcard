@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { CardView } from "@/components/card-view";
+import { ReportLink } from "@/components/report-link";
 import { countVisit } from "@/lib/visits";
 import { logDbError } from "@/lib/db-error";
 import { isPrefetch, visitorHash } from "@/lib/http";
@@ -49,6 +50,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ userna
   return (
     <main id="content" className="page-shell mx-auto w-full max-w-lg">
       <CardView card={resolved.view} heading="h1" />
+      <ReportLink card={resolved.view} />
     </main>
   );
 }

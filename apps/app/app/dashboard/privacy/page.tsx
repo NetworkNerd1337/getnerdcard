@@ -11,7 +11,7 @@ export default async function PrivacyPage() {
     <div className="space-y-4">
       <h1 className="page-title">Privacy & data</h1>
       <div className="panel p-5">
-        <p className="text-sm text-nc-muted">Your default card is {session.user.publicProfile ? "visible" : "hidden"}. Change field visibility on Profile settings. The export covers every persona, with its photo and totals.</p>
+        <p className="text-sm text-nc-muted">Public profile is {session.user.publicProfile ? "on" : "off"} for your default card. Change field visibility on Profile settings. The export covers every persona, with its photo, logo, and totals.</p>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="btn btn-ghost mt-3" href="/api/export">Export my data</a>
       </div>

@@ -26,7 +26,18 @@ On a user's page:
 | **Clear MFA** | Turns two-factor authentication off, for someone who lost their phone. Make sure that you are talking to the account's owner first. |
 | **Mark email verified** | Confirms the address without the email link. |
 | **Revoke sessions** | Signs the user out everywhere. |
-| **Delete** | Deletes the account, its cards, and its photos, and cancels a paid subscription right away without a refund. If Stripe does not confirm, nothing is deleted. |
+| **Delete** | Deletes the account, its cards, photos, and logos, and cancels a paid subscription right away without a refund. If Stripe does not confirm, nothing is deleted. |
+
+## Cards that break the rules
+
+Every public card has a **Report this card** link. A report arrives by email at `ADMIN_EMAIL`, with the reason, the card, and a link to the owner's page in the portal. Replying answers the person who reported it, if they gave an address. The audit log has an entry for each report, search for `card_reported`. After 5 reports about the same card within an hour, more are not mailed for a while.
+
+**Cards** on the user's page lists every card of that person:
+
+- **Disable card** turns off one card. Its link, QR code, photo, and contact file stop working. The person gets an email, can still edit the card, and sees in the app that it is turned off. They cannot turn it on again. Their account, plan, and other cards stay as they are.
+- **Enable card** turns it on again and emails the person.
+
+When the account itself is the problem, use **Disable this user** instead. That also ends a paid subscription.
 
 ## Two ways to give someone a plan
 
@@ -51,5 +62,5 @@ Sign-ins, security changes, and admin actions, newest first. The filter finds pa
 
 ## What the portal does not do
 
-- Hide or delete a single card. Disable the account instead.
-- Change prices, limits, or email settings. Those are [environment variables](DEPLOYMENT.md#environment-variables) and [Stripe prices](STRIPE_SETUP.md).
+- Delete a single card, or edit what is on it. Disable it, or disable the account.
+- Change prices, limits, or email settings. There is no settings page. Those are [environment variables](DEPLOYMENT.md#environment-variables) and [Stripe prices](STRIPE_SETUP.md).

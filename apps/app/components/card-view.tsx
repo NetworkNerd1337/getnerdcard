@@ -1,12 +1,13 @@
 import { ACCENTS } from "@/lib/constants";
 import { socialLabel } from "@/lib/socials";
-import { avatarSrc, type PublicCard } from "@/lib/profile";
+import { avatarSrc, logoSrc, type PublicCard } from "@/lib/profile";
 import { ShareButton } from "@/components/share-button";
 import { TrackedLink } from "@/components/tracked-link";
 
 /** `live` is false in the owner's preview of a hidden or paused card, whose links and QR code answer 404. */
 export function CardView({ card, live = true, heading: Heading = "h2" }: { card: PublicCard; live?: boolean; heading?: "h1" | "h2" }) {
   const photo = avatarSrc(card.username, card.slug, card.avatarVersion);
+  const logo = logoSrc(card.username, card.slug, card.logoVersion);
   const cardQuery = `card=${encodeURIComponent(card.slug)}`;
   return (
     <article data-theme="dark" className="card-face panel overflow-hidden" style={{ ["--accent" as string]: ACCENTS[card.accent] }}>
@@ -18,6 +19,7 @@ export function CardView({ card, live = true, heading: Heading = "h2" }: { card:
         {card.title || card.company ? (
           <p className="card-accent mt-1">{[card.title, card.company].filter(Boolean).join(" · ")}</p>
         ) : null}
+        {logo ? <img src={logo} alt={card.company ? `${card.company} logo` : "Company logo"} className="mx-auto mt-4 h-14 w-auto max-w-full rounded-lg object-contain" /> : null}
         {card.location ? <p className="mt-1 text-sm text-slate-300">{card.location}</p> : null}
         {card.bio ? <p className="mx-auto mt-4 max-w-md whitespace-pre-wrap text-sm leading-6 text-slate-200">{card.bio}</p> : null}
       </div>

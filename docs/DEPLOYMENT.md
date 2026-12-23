@@ -42,7 +42,7 @@ Set these on the **app** Web App (`apps/app`). The marketing site only needs `NE
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Hostinger SMTP. Typical values: `smtp.hostinger.com`, `465`, `true`. |
 | `MAIL_FROM` | Default `NerdCard <noreply@getnerdcard.com>`. |
 | `APP_URL` | Public app origin, `https://app.getnerdcard.com`. |
-| `ADMIN_USERNAME`, `ADMIN_EMAIL` | First admin (`networknerd1337`, `ryan@networknerd1337.com`). Created once, when no account uses either value. `ADMIN_EMAIL` also receives the support form. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL` | First admin (`networknerd1337`, `ryan@networknerd1337.com`). Created once, when no account uses either value. `ADMIN_EMAIL` also receives the support form and reports about cards. |
 | `ASSISTANT_USERNAME` | Defaults to `grokbot` when unset. |
 | `ASSISTANT_EMAIL` | No default. The account is skipped when this is empty. Use a mailbox that you control, because its sign-in codes go there. |
 | `ASSISTANT_ROLE` | `user` (default) or `admin`. |

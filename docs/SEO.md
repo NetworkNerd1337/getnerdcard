@@ -17,6 +17,7 @@ Related: virtual business card, electronic business card, QR code business card,
 | `/` | Free digital business card, brand | Free Digital Business Card \| NerdCard Digital Business Cards |
 | `/features` | QR, NFC, vCard, what the product does | QR and NFC Card Features \| NerdCard Digital Business Cards |
 | `/pricing` | Free, Pro, Pro Ultra prices | Digital Card Pricing \| NerdCard Digital Business Cards |
+| `/about` | Who runs NerdCard, and why | About NerdCard \| NerdCard Digital Business Cards |
 | `/privacy` | Privacy policy | NerdCard Privacy Policy \| NerdCard Digital Business Cards |
 | `/terms` | Terms, billing, cancellation | NerdCard Terms of Service \| NerdCard Digital Business Cards |
 | `/cookies` | Essential cookies | NerdCard Cookie Notice \| NerdCard Digital Business Cards |

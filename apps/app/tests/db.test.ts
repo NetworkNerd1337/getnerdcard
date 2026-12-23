@@ -179,6 +179,54 @@ describe("database behavior", { skip }, () => {
     await pool.query("DELETE FROM reserved_usernames WHERE name = ?", [user.username]);
   });
 
+  it("keeps a card that an administrator disabled off, whatever its owner or the plan does", async () => {
+    const { toPublicCard } = await import("../lib/profile");
+    const user = await makeUser("pro");
+    const made = await cards.createCard(user.id, "Second");
+    assert.ok(made.ok);
+    const find = async () => (await cards.listCards(user.id)).find((card) => card.id === made.card.id)!;
+    const other = await makeUser();
+    assert.equal(await cards.setCardBlocked(other.id, made.card.id, true), null);
+    assert.ok(await cards.setCardBlocked(user.id, made.card.id, true));
+    assert.equal(await cards.setCardBlocked(user.id, made.card.id, true), null);
+    assert.equal(toPublicCard(user, await find()), null);
+    await cards.saveCardProfile(await find(), { publicProfile: true, bio: "Fixed" });
+    await cards.setDefaultCard(user.id, made.card.id);
+    await setPlan(user.id, null);
+    await cards.reconcileUserCards(user.id);
+    await setPlan(user.id, "ultra");
+    await cards.reconcileUserCards(user.id);
+    assert.equal(toPublicCard(user, await find()), null);
+    // The owner still sees it in the dashboard.
+    assert.equal(toPublicCard(user, await find(), true)?.bio, "Fixed");
+    assert.ok(await cards.setCardBlocked(user.id, made.card.id, false));
+    assert.equal(toPublicCard(user, await find())?.bio, "Fixed");
+  });
+
+  it("stores a logo with its card, hides it with the company, and removes both together", async () => {
+    const { toPublicCard, visibilityOf } = await import("../lib/profile");
+    const user = await makeUser("pro");
+    const made = await cards.createCard(user.id, "Logo");
+    assert.ok(made.ok);
+    const find = async () => (await cards.listCards(user.id)).find((card) => card.id === made.card.id)!;
+    const count = async () => {
+      const [rows] = await (await db.getPool()).query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM card_logos WHERE card_id = ?", [made.card.id]);
+      return Number(rows[0].n);
+    };
+    await cards.saveCardLogo(made.card, "image/png", Buffer.from("one"));
+    await cards.saveCardLogo(made.card, "image/png", Buffer.from("two"));
+    assert.equal(await count(), 1);
+    assert.ok(toPublicCard(user, await find())?.logoVersion);
+    await cards.saveCardProfile(await find(), { visibilityJson: { ...visibilityOf(null), company: false } });
+    assert.equal(toPublicCard(user, await find())?.logoVersion, undefined);
+    await cards.removeCardLogo(await find());
+    assert.equal(await count(), 0);
+    assert.equal((await find()).logoUpdatedAt, null);
+    await cards.saveCardLogo(await find(), "image/png", Buffer.from("three"));
+    await cards.deleteCard(user.id, made.card.id);
+    assert.equal(await count(), 0);
+  });
+
   it("accepts an email link once and a backup code once, even at the same moment", async () => {
     const { consumeToken, issueToken } = await import("../lib/tokens");
     const { spendBackupCode } = await import("../lib/second-factor");

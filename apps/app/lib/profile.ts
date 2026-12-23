@@ -49,6 +49,18 @@ export function avatarSrc(username: string, slug: string, version: string | null
   return version ? `/api/avatar/${username}/${slug}?v=${encodeURIComponent(version)}` : "/brand/nc-monogram.webp";
 }
 
+/** The address of a card's logo, or undefined when there is none. */
+export function logoSrc(username: string, slug: string, version: string | null | undefined): string | undefined {
+  return version ? `/api/logo/${username}/${slug}?v=${encodeURIComponent(version)}` : undefined;
+}
+
+/** Why a card does not open for visitors. An administrator's decision comes before the plan, and the plan before the owner's choice. */
+export function cardState(card: Pick<CardRow, "blockedAt" | "status" | "publicProfile">): "public" | "blocked" | "paused" | "hidden" {
+  if (card.blockedAt) return "blocked";
+  if (card.status !== "active") return "paused";
+  return card.publicProfile ? "public" : "hidden";
+}
+
 export type PublicCard = {
   username: string;
   name: string;
@@ -68,13 +80,15 @@ export type PublicCard = {
   hasAvatar: boolean;
   /** Changes with the photo, so browsers do not keep showing the old one. */
   avatarVersion?: string;
+  /** Set while there is a logo and the company is public. */
+  logoVersion?: string;
   url: string;
   slug: string;
 };
 
 export function toPublicCard(user: Pick<UserRow, "username" | "email" | "status">, card: CardRow, force = false): PublicCard | null {
   if (user.status !== "active") return null;
-  if (!force && (card.status !== "active" || !card.publicProfile)) return null;
+  if (!force && cardState(card) !== "public") return null;
   const vis = visibilityOf(card.visibilityJson);
   const socials = Object.entries(card.socialsJson ?? {})
     .filter(([, url]) => Boolean(url))
@@ -98,6 +112,7 @@ export function toPublicCard(user: Pick<UserRow, "username" | "email" | "status"
     accent: accentOf(card.cardThemeJson?.accent),
     hasAvatar: Boolean(card.avatarUpdatedAt),
     avatarVersion: card.avatarUpdatedAt ?? undefined,
+    logoVersion: vis.company ? (card.logoUpdatedAt ?? undefined) : undefined,
     slug,
     url: card.isDefault ? `${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${slug}`,
   };

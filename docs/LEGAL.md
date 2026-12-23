@@ -12,7 +12,7 @@ Effective date on the public pages: December 23, 2026. Sign-up stores terms vers
 
 Operator: Ryan Huff (NetworkNerd1337). No street address. Contact support@getnerdcard.com.
 
-Covers account data and earlier usernames, security records (IP address and browser of sign-ins and account changes, kept after deletion), support messages, card content the user publishes, hashed card-view analytics, and the fact that Stripe processes payments. Subprocessors: Hostinger (hosting and email), Stripe (payments). GDPR/CCPA access, export, and deletion, with a pointer to Privacy & data in the app. No sale of personal information. Not for children under 16.
+Covers account data and earlier usernames, security records (IP address and browser of sign-ins and account changes, kept after deletion), support messages, reports about a card, card content the user publishes, hashed card-view analytics, and the fact that Stripe processes payments. Subprocessors: Hostinger (hosting and email), Stripe (payments). GDPR/CCPA access, export, and deletion, with a pointer to Privacy & data in the app. No sale of personal information. Not for children under 16.
 
 ## Terms of Service
 

@@ -1,4 +1,5 @@
 import { PreviewShell } from "@/components/preview-shell";
+import { LogoEditor } from "@/components/logo-editor";
 import { ProfileForm } from "@/components/profile-form";
 import type { ActionState } from "@/lib/action-state";
 import type { UserRow } from "@/lib/schema";
@@ -51,6 +52,11 @@ async function previewProfileAction(prev: ActionState, formData: FormData): Prom
   return { ok: "Saved" };
 }
 
+async function previewRemove(formData: FormData): Promise<void> {
+  "use server";
+  void formData;
+}
+
 export default function ProfilePreview() {
   return (
     <PreviewShell>
@@ -59,6 +65,7 @@ export default function ProfilePreview() {
           <h1 className="page-title">Work</h1>
           <p className="mt-2 text-sm text-nc-muted">This persona is public at your username.</p>
         </div>
+        <LogoEditor upload={previewProfileAction} remove={previewRemove} />
         <ProfileForm user={user} action={previewProfileAction} />
       </div>
     </PreviewShell>

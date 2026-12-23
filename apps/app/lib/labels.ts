@@ -3,6 +3,8 @@ import { socialLabel } from "@/lib/socials";
 /** What each entry of the security and audit logs is called on screen. */
 const ACTIONS: Record<string, string> = {
   account_deleted: "Account deleted",
+  admin_card_disable: "Card disabled by an admin",
+  admin_card_enable: "Card enabled by an admin",
   admin_mfa_reset: "Two-factor authentication cleared by an admin",
   admin_reserved_add: "Username reserved",
   admin_reserved_remove: "Reserved username released",
@@ -12,6 +14,7 @@ const ACTIONS: Record<string, string> = {
   admin_user_update: "Account changed by an admin",
   backup_codes_regenerated: "New backup codes created",
   bootstrap_account: "Account created at startup",
+  card_reported: "Card reported by a visitor",
   email_change_complete: "Email address changed",
   email_change_request: "Email address change requested",
   email_verified: "Email address confirmed",

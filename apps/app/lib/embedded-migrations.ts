@@ -16,4 +16,8 @@ export const EMBEDDED_MIGRATIONS: { id: string; sql: string }[] = [
     id: "0004_former_usernames",
     sql: "ALTER TABLE reserved_usernames\n  ADD COLUMN user_id CHAR(36) NULL,\n  ADD KEY reserved_usernames_user (user_id),\n  ADD CONSTRAINT reserved_usernames_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE;\n",
   },
+  {
+    id: "0005_logo_moderation",
+    sql: "CREATE TABLE IF NOT EXISTS card_logos (\n  card_id CHAR(36) NOT NULL,\n  mime VARCHAR(64) NOT NULL,\n  bytes MEDIUMBLOB NOT NULL,\n  updated_at DATETIME(3) NOT NULL,\n  PRIMARY KEY (card_id),\n  CONSTRAINT card_logos_card FOREIGN KEY (card_id) REFERENCES cards (id) ON DELETE CASCADE\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\nALTER TABLE cards\n  ADD COLUMN logo_updated_at DATETIME(3) NULL,\n  ADD COLUMN blocked_at DATETIME(3) NULL;\n",
+  },
 ];

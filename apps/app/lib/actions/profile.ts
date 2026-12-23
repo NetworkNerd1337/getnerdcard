@@ -18,7 +18,7 @@ import { notify } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { rateLimit } from "@/lib/rate-limit";
-import { editableCard, removeCardImage, saveCardImage, saveCardProfile, selectCard } from "@/lib/cards";
+import { editableCard, removeCardImage, removeCardLogo, saveCardImage, saveCardLogo, saveCardProfile, selectCard } from "@/lib/cards";
 import { withNotice } from "@/lib/notices";
 import { users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
@@ -171,6 +171,31 @@ export async function removeAvatarAction(formData: FormData): Promise<void> {
   await removeCardImage(owned.card);
   await selectCard(gate.session.user.id, owned.card.id);
   redirect(withNotice("/dashboard/profile", "Photo removed"));
+}
+
+export async function uploadLogoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const gate = await authed();
+  if (gate.error || !gate.session) return { error: gate.error || "Sign in required." };
+  const file = formData.get("logo");
+  if (!(file instanceof File)) return { error: "Choose an image." };
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const mime = imageKind(bytes);
+  if (!mime) return { error: "Use a JPEG, PNG, or WebP under 2 MB." };
+  const owned = await editableCard(gate.session.user, String(formData.get("card") || ""));
+  if (!owned.ok) return { error: owned.error };
+  await saveCardLogo(owned.card, mime, bytes);
+  await selectCard(gate.session.user.id, owned.card.id);
+  redirect(withNotice("/dashboard/profile", "Logo saved"));
+}
+
+export async function removeLogoAction(formData: FormData): Promise<void> {
+  const gate = await authed();
+  if (!gate.session) return;
+  const owned = await editableCard(gate.session.user, String(formData.get("card") || ""));
+  if (!owned.ok) redirect(withNotice("/dashboard/profile", owned.error));
+  await removeCardLogo(owned.card);
+  await selectCard(gate.session.user.id, owned.card.id);
+  redirect(withNotice("/dashboard/profile", "Logo removed"));
 }
 
 export async function changePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

@@ -59,8 +59,8 @@ export const FEATURES = [
     copy: "See views, contact saves, and link taps for the card you are editing. There is no third-party tracker on the public page.",
   },
   {
-    title: "Accents and themes",
-    copy: "The public card uses one of five accents: cyan, blue, violet, emerald, or orange. The app itself has a light theme and a dark theme.",
+    title: "Logo, accents, and themes",
+    copy: "Add your photo and your company logo. The public card uses one of five accents: cyan, blue, violet, emerald, or orange. The app itself has a light theme and a dark theme.",
   },
   {
     title: "Privacy and sign-in",

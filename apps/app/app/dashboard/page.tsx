@@ -4,7 +4,7 @@ import { createCardAction, selectCardAction, setDefaultCardAction } from "@/lib/
 import { statsFor } from "@/lib/analytics";
 import { accountPlan, listCards, selectedCard } from "@/lib/cards";
 import { planCatalog } from "@/lib/plan";
-import { completeness, displayNameOf, toPublicCard } from "@/lib/profile";
+import { cardState, completeness, displayNameOf, toPublicCard } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 import { appUrl } from "@/lib/time";
 
@@ -40,8 +40,8 @@ export default async function DashboardPage() {
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="truncate font-semibold">{card.label || displayNameOf({ ...card, username: user.username })}</p>
                   <p className="truncate text-xs text-nc-muted">
-                    {card.isDefault ? `${card.publicProfile ? "Public at " : ""}${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${card.slug}`}
-                    {card.status === "inactive" ? " · paused" : card.publicProfile ? "" : " · hidden"}
+                    {card.isDefault ? `${cardState(card) === "public" ? "Public at " : ""}${appUrl()}/${user.username}` : `${appUrl()}/${user.username}/${card.slug}`}
+                    {{ public: "", blocked: " · turned off", paused: " · paused", hidden: " · hidden" }[cardState(card)]}
                     {card.id === current.id ? " · editing" : ""}
                   </p>
                 </div>
@@ -64,7 +64,7 @@ export default async function DashboardPage() {
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             {atLimit ? <Link className="btn btn-primary" href="/dashboard/billing">Upgrade</Link> : null}
-            {open ? <Link className="btn btn-ghost" href={`/${user.username}`}>Open public page</Link> : <p className="self-center text-sm text-nc-muted">Your public page is off, because your default persona is hidden.</p>}
+            {open ? <Link className="btn btn-ghost" href={`/${user.username}`}>Open public page</Link> : <p className="self-center text-sm text-nc-muted">Your public page is off, because your default persona is {main && cardState(main) === "blocked" ? "turned off by NerdCard" : "hidden"}.</p>}
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -83,7 +83,7 @@ export default async function DashboardPage() {
         </article>
       </section>
       <section className="space-y-3">
-        {live ? null : <p className="panel p-4 text-sm">Only you can see this persona. {current.status === "inactive" ? "It is paused until you upgrade or set it as the default." : "Turn on Public profile in Profile settings to share it."}</p>}
+        {live ? null : <p className="panel p-4 text-sm">Only you can see this persona. {{ public: "", blocked: "NerdCard turned it off, because it breaks the Acceptable Use rules. Profile settings says what to do.", paused: "It is paused until you upgrade or set it as the default.", hidden: "Turn on Public profile in Profile settings to share it." }[cardState(current)]}</p>}
         {preview ? <CardView card={preview} live={live} /> : null}
       </section>
     </div>

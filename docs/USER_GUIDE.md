@@ -23,6 +23,7 @@ An NFC tag works too. Write your card's link to the tag with any NFC app. NerdCa
 **Profile settings** edits one persona at a time. Its name is at the top of the page.
 
 - **Photo**: choose a JPEG, PNG, or WebP file, set the zoom, and press **Save photo**.
+- **Company logo**: choose a JPEG, PNG, or WebP file and press **Save logo**. For a logo with a transparent background you can pick a white or a dark one behind it. The logo shows under your title, while **Company** is public.
 - **What visitors see**: each field has a checkbox near the end of the form. Email, location, and postal address start hidden. **Public profile visible** hides or shows the whole card.
 - **Username**: your public link ends in it. If you change it, links, QR codes, and NFC tags that you already shared stop working. Nobody else can take the old name, and you can go back to it. Up to 5 earlier names stay reserved for you. They become free when you delete your account.
 - **Save contact**: visitors download a contact file with the fields, photo, and links that your card shows.
@@ -33,9 +34,13 @@ An NFC tag works too. Write your card's link to the tag with any NFC app. NerdCa
 - **Switch**: press **Edit** next to a persona. **Profile settings** and **Share & QR code** follow that choice.
 - **Set as default**: makes that persona open at your username.
 - **Rename**: change **Persona name** in Profile settings. Only you see it.
-- **Delete**: open **Delete this persona** in Profile settings. This removes its photo and analytics too, and cannot be undone. The default persona cannot be deleted. Make another one the default first.
+- **Delete**: open **Delete this persona** in Profile settings. This removes its photo, logo, and analytics too, and cannot be undone. The default persona cannot be deleted. Make another one the default first.
 
 If your plan ends or gets smaller, the default persona stays public and the extra ones are paused. They come back when your plan has room for them.
+
+**Turned off** next to a persona means that NerdCard turned it off, because it breaks the [Acceptable Use rules](https://getnerdcard.com/acceptable-use). Its link and QR code do not open, and you get an email about it. You can still edit it. Fix it, then write to support to have it turned on again.
+
+Visitors can report a card with the **Report this card** link under it.
 
 ## Plans and payment
 
@@ -64,7 +69,7 @@ If you lose your phone, sign in with a backup code. Without one, write to suppor
 
 ## Your data
 
-**Privacy & data** has a download of everything you entered, with photos and totals, and **Delete account**. Deleting cancels a paid subscription right away without a refund, and cannot be undone.
+**Privacy & data** has a download of everything you entered, with photos, logos, and totals, and **Delete account**. Deleting cancels a paid subscription right away without a refund, and cannot be undone.
 
 ## Questions
 

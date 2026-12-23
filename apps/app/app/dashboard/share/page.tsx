@@ -1,5 +1,5 @@
 import { selectedCard } from "@/lib/cards";
-import { toPublicCard } from "@/lib/profile";
+import { cardState, toPublicCard } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 import { appUrl } from "@/lib/time";
 import { CopyLink } from "@/components/copy-link";
@@ -17,7 +17,7 @@ export default async function SharePage() {
       <h1 className="page-title">Share & QR code</h1>
       {live ? null : (
         <p className="panel p-4 text-sm" role="status">
-          {card.status === "inactive" ? "This persona is paused, so its link does not open. Upgrade, or set it as the default." : "This persona is hidden, so its link does not open. Turn on Public profile in Profile settings."}
+          {cardState(card) === "blocked" ? "NerdCard turned this persona off, so its link does not open. Profile settings says what to do." : card.status === "inactive" ? "This persona is paused, so its link does not open. Upgrade, or set it as the default." : "This persona is hidden, so its link does not open. Turn on Public profile in Profile settings."}
         </p>
       )}
       <div className="panel p-5">
