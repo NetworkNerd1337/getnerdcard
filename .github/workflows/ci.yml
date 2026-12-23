@@ -26,6 +26,21 @@ jobs:
       matrix:
         # 22 is what Hostinger runs. 24 is the current LTS.
         node: [22, 24]
+    services:
+      # A throwaway database for apps/app/tests/db.test.ts. Its password protects nothing.
+      # Pinned like the actions. Raise the version and the digest together, by hand.
+      db:
+        image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_ROOT_PASSWORD: nerdcard
+          MARIADB_DATABASE: nerdcard_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +82,8 @@ jobs:
 
       - name: Test
         run: npm test
+        env:
+          TEST_DATABASE_URL: mysql://root:nerdcard@127.0.0.1:3306/nerdcard_test
 
       # next build --webpack, the same command Hostinger runs.
       - name: Build

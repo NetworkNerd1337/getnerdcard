@@ -14,6 +14,9 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 - **Added:** A company logo on the card. A logo with a transparent background gets a white or a dark plate, so it can be read on the dark card. (#38)
 - **Added:** Every public card has a Report this card link. An administrator can disable one card and leave the account alone. The owner is told by email and in the app. (#38)
 - **Added:** An About page on the website. (#38)
+- **Security:** The website sends security headers, as the app already does: a Content-Security-Policy, HTTPS only, no framing, and no camera, microphone, or location.
+- **Changed:** CI runs the database tests against MariaDB. Before, they were skipped there.
+- **Fixed:** `npm run dev:web` reloads the page after a change when it is open on 127.0.0.1.
 - **Added:** Personas can be renamed and deleted in Profile settings. The link stays the same after a rename. (#27)
 - **Added:** An account's email address can be changed on the Security page. The new address has to be confirmed first, and Stripe gets the new address too. (#26)
 - **Added:** A [user guide](docs/USER_GUIDE.md), an [admin guide](docs/ADMIN_GUIDE.md), and answers to common questions under Help & support. (#37)
