@@ -42,12 +42,13 @@ They may share one codebase and one deployment, but they serve different jobs an
 4. Sharing: unique link, QR code (downloadable), and "Save contact" that downloads a vCard (.vcf).
 5. Basic analytics: card views, link taps, contact saves.
 6. Owner dashboard to manage one or more cards.
-7. Admin portal (for Ryan): users, cards, abuse/moderation, site settings.
+7. Admin portal (for Ryan): users, cards, abuse/moderation.
 8. Marketing website with core pages, SEO basics, and a support/contact form.
 9. HTTPS everywhere, on getnerdcard.com, hosted on Hostinger.
 
 ### 3.3 Later phases (not v1)
 
+- Site settings in the admin portal. Settings are environment variables in Hostinger until then.
 - Lead capture ("share your info back" form) and a contacts list with CSV export.
 - Apple Wallet and Google Wallet passes.
 - NFC card/tag ordering and programming guidance.
@@ -159,3 +160,6 @@ They may share one codebase and one deployment, but they serve different jobs an
 | 2026-12-23 | Disabling a user cancels their Stripe subscription at once and voids unpaid invoices, without a refund. The account is disabled even when Stripe does not answer. The next webhook or the button on the user's page then cancels | Ryan's direction: payment stops when a user is disabled. Someone who has to be out must not stay in because Stripe is down |
 | 2026-12-23 | A username that its owner changes stays reserved for them, up to 5 names, until they delete the account. After an administrator's change nobody can take the old name until it is released | Ryan's direction. Printed links and QR codes must not open a stranger's card. The limit stops one person from blocking many names |
 | 2026-12-23 | The Privacy Policy names security records, support messages, and earlier usernames. The terms say that suspending an account ends its paid plan. Terms version 2026-12-23 | Ryan's direction. The policy has to say what the app stores |
+| 2026-12-23 | The company logo, card moderation, and the About page from version 1 are built. Site settings in the admin portal move to later phases (issue #38) | Ryan's direction to follow the recommendation. The settings change rarely, and several of them are secrets that belong in Hostinger |
+| 2026-12-23 | An administrator can disable one card. The owner is told by email and in the app and can still edit it, but only an administrator turns it on again. Visitors report a card with a form that sends an email. Reports are not stored in a table | The Acceptable Use page already said that a card can be disabled. One person reads the reports, so the inbox is enough. The owner does not see that the card was reported |
+| 2026-12-23 | A logo is hidden together with the Company field. A logo with a transparent background gets a white or dark plate that is drawn into the picture | A logo names the company. Public cards are always dark, and many logos are dark too |

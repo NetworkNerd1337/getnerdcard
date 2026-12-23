@@ -10,6 +10,7 @@ import { cardLimit, isPlanId, planWithOverride, type PlanId } from "@/lib/plan";
 import {
   analyticsEvents,
   cardImages,
+  cardLogos,
   cards,
   profileImages,
   subscriptions,
@@ -392,6 +393,38 @@ export async function removeCardImage(card: CardRow): Promise<void> {
     await tx.delete(cardImages).where(eq(cardImages.cardId, card.id));
     await tx.update(cards).set({ avatarUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
     await mirrorIfDefault(tx, card.id);
+  });
+}
+
+export async function saveCardLogo(card: CardRow, mime: string, bytes: Buffer): Promise<void> {
+  const now = sql`UTC_TIMESTAMP(3)`;
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, card.userId);
+    await tx.insert(cardLogos).values({ cardId: card.id, mime, bytes, updatedAt: now }).onDuplicateKeyUpdate({ set: { mime, bytes, updatedAt: now } });
+    await tx.update(cards).set({ logoUpdatedAt: now, updatedAt: now }).where(eq(cards.id, card.id));
+  });
+}
+
+export async function removeCardLogo(card: CardRow): Promise<void> {
+  await (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, card.userId);
+    await tx.delete(cardLogos).where(eq(cardLogos.cardId, card.id));
+    await tx.update(cards).set({ logoUpdatedAt: null, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
+  });
+}
+
+/**
+ * An administrator turns one card off or on. It keeps its place in the plan, and its owner can still edit it.
+ * Null when the card is gone or already in that state.
+ */
+export async function setCardBlocked(userId: string, cardId: string, blocked: boolean): Promise<CardRow | null> {
+  return (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, userId);
+    const card = (await cardsOf(tx, userId)).find((row) => row.id === cardId);
+    if (!card || Boolean(card.blockedAt) === blocked) return null;
+    // updated_at stays as it was, because it orders which cards a smaller plan pauses first.
+    await tx.update(cards).set({ blockedAt: blocked ? sql`UTC_TIMESTAMP(3)` : null }).where(eq(cards.id, card.id));
+    return card;
   });
 }
 

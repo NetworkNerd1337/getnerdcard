@@ -25,6 +25,7 @@ export function SiteFooter() {
           <a className="inline-flex min-h-11 items-center" href={SIGNUP_URL}>Create your free digital business card</a>
           <Link className="inline-flex min-h-11 items-center text-nc-muted" href="/features">Digital business card features</Link>
           <Link className="inline-flex min-h-11 items-center text-nc-muted" href="/pricing">Digital business card pricing</Link>
+          <Link className="inline-flex min-h-11 items-center text-nc-muted" href="/about">About NerdCard</Link>
           <a className="inline-flex min-h-11 items-center text-nc-muted" href={LOGIN_URL}>Log in</a>
           {legal.map(([href, label]) => (
             <Link key={href} className="inline-flex min-h-11 items-center text-nc-muted" href={href}>{label}</Link>

@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { findUserById } from "@/lib/accounts";
 import {
+  blockCardAction,
   clearMfaAction,
   deleteUserAction,
   disableUserAction,
@@ -15,6 +17,7 @@ import { AdminEditForm } from "@/components/admin-edit-form";
 import { accountPlan, listCards, personaLabel } from "@/lib/cards";
 import { subscriptionRunning } from "@/lib/card-policy";
 import { planCatalog } from "@/lib/plan";
+import { cardState } from "@/lib/profile";
 
 export const metadata = { title: "Edit user" };
 
@@ -76,6 +79,31 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
         action={updateUserAction}
         deleteAction={deleteUserAction}
       />
+      <section className="panel p-4">
+        <h2 className="font-semibold">Cards</h2>
+        <p className="mt-1 text-sm text-nc-muted">Disable turns off one card and emails the person. Their account, their plan, and their other cards stay as they are.</p>
+        <ul className="mt-3 grid gap-2 text-sm">
+          {cards.map((card) => {
+            const name = personaLabel(card, user.username);
+            const state = cardState(card);
+            const path = card.isDefault ? `/${user.username}` : `/${user.username}/${card.slug}`;
+            return (
+              <li key={card.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-2">
+                <p className="min-w-0 flex-1 basis-48 break-words">
+                  <span className="font-semibold">{name}</span>{card.isDefault ? " (default)" : ""}
+                  <span className="block text-nc-muted">{state === "public" && user.status === "active" ? <Link className="text-nc-cyan" href={path}>{path}</Link> : path} · {state === "blocked" ? "disabled by an admin" : state}</span>
+                </p>
+                <form action={blockCardAction}>
+                  <input type="hidden" name="id" value={user.id} />
+                  <input type="hidden" name="card" value={card.id} />
+                  <input type="hidden" name="blocked" value={card.blockedAt ? "0" : "1"} />
+                  <button className="btn btn-ghost" aria-label={`${card.blockedAt ? "Enable" : "Disable"} card ${name}`}>{card.blockedAt ? "Enable card" : "Disable card"}</button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       {user.status === "active" ? (
         <details className="panel px-4 py-2">
           <summary className="w-fit cursor-pointer py-1 text-sm text-nc-danger">Disable this user</summary>

@@ -7,17 +7,20 @@ import { countActiveAdmins, duplicateKey, findUserById, findUserByUsername, user
 import { audit } from "@/lib/audit";
 import { cancelAllSubscriptions, stopPayments, updateCustomerEmail } from "@/lib/billing";
 import { personasToDelete } from "@/lib/card-policy";
-import { ensureDefaultCard, listCards, personaLabel, reconcileUserCards, saveAccountEdit, storedPlan } from "@/lib/cards";
+import { ensureDefaultCard, listCards, personaLabel, reconcileUserCards, saveAccountEdit, setCardBlocked, storedPlan } from "@/lib/cards";
 import { isRole, INVITE_HOURS } from "@/lib/constants";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
+import { SUPPORT_EMAIL } from "@/lib/legal";
 import { trySendMail } from "@/lib/mail";
 import { withNotice, type NoticeText } from "@/lib/notices";
+import { notify } from "@/lib/notify";
 import { cardLimit, isPlanId } from "@/lib/plan";
 import { backupCodes, reservedUsernames, subscriptions, users } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { issueToken, resetLink } from "@/lib/tokens";
+import { appUrl } from "@/lib/time";
 import { usernameMessage, validateUsernameFormat } from "@/lib/username";
 
 const NOT_STOPPED: NoticeText = "Disabled, but Stripe did not confirm that the subscription was canceled. Press Cancel subscription to try again.";
@@ -180,6 +183,28 @@ export async function disableUserAction(formData: FormData): Promise<void> {
   const meta = await requestMeta();
   await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { status: next, ...(stopped ? {} : { subscriptionStillRunning: true }) } });
   redirect(withNotice(`/admin/users/${id}`, stopped ? "Status updated" : NOT_STOPPED));
+}
+
+/** Turns off one card and leaves the account alone. Its link, QR code, and photo stop working until an admin enables it. */
+export async function blockCardAction(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") || "");
+  const block = formData.get("blocked") === "1";
+  const { error, session, target } = await loadTarget(id);
+  if (error || !session || !target) redirect(withNotice(`/admin/users/${id}`, "Could not update"));
+  const card = await setCardBlocked(id, String(formData.get("card") || ""), block);
+  if (card) {
+    const name = personaLabel(card, target.username);
+    const meta = await requestMeta();
+    await audit({ action: block ? "admin_card_disable" : "admin_card_enable", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { card: card.slug } });
+    await notify(target, block ? "Your NerdCard card was turned off" : "Your NerdCard card is on again", block
+      ? [
+          `NerdCard turned off your card "${name}". Its link and QR code do not open.`,
+          `This happens when a card breaks the Acceptable Use rules: ${appUrl()}/acceptable-use`,
+          `You can still sign in and edit it. When it is fixed, or if this is a mistake, write to ${SUPPORT_EMAIL}.`,
+        ]
+      : [`Your card "${name}" is on again, and its link and QR code work.`]);
+  }
+  redirect(withNotice(`/admin/users/${id}`, block ? "Card disabled" : "Card enabled"));
 }
 
 /** For a disabled account that still has a subscription, because Stripe did not answer or because it was disabled before this existed. */

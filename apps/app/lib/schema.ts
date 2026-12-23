@@ -195,6 +195,9 @@ export const cards = mysqlTable(
     cardThemeJson: json("card_theme_json").$type<{ accent?: string } | null>(),
     publicProfile: boolean("public_profile").notNull().default(true),
     avatarUpdatedAt: ts("avatar_updated_at"),
+    logoUpdatedAt: ts("logo_updated_at"),
+    /** Set when an administrator disabled the card. The owner cannot undo it. Separate from `status`, which follows the plan. */
+    blockedAt: ts("blocked_at"),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
   },
@@ -202,6 +205,13 @@ export const cards = mysqlTable(
 );
 
 export const cardImages = mysqlTable("card_images", {
+  cardId: char("card_id", { length: 36 }).primaryKey(),
+  mime: varchar("mime", { length: 64 }).notNull(),
+  bytes: mediumblob("bytes").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const cardLogos = mysqlTable("card_logos", {
   cardId: char("card_id", { length: 36 }).primaryKey(),
   mime: varchar("mime", { length: 64 }).notNull(),
   bytes: mediumblob("bytes").notNull(),

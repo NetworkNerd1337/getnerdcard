@@ -11,6 +11,7 @@ const hidden = [
   "/reset-password",
   "/verify-email",
   "/go",
+  "/report",
   "/privacy",
   "/terms",
   "/cookies",

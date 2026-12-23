@@ -4,19 +4,23 @@ import { formerUsernames } from "@/lib/accounts";
 import { statsFor } from "@/lib/analytics";
 import { listCards, storedPlan } from "@/lib/cards";
 import { getDb } from "@/lib/db";
-import { cardImages, type CardRow } from "@/lib/schema";
+import { cardImages, cardLogos, type CardRow } from "@/lib/schema";
 import { getSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 async function exportCard(userId: string, card: CardRow) {
-  const [image] = await (await getDb()).select().from(cardImages).where(eq(cardImages.cardId, card.id)).limit(1);
+  const db = await getDb();
+  const [image] = await db.select().from(cardImages).where(eq(cardImages.cardId, card.id)).limit(1);
+  const [logo] = await db.select().from(cardLogos).where(eq(cardLogos.cardId, card.id)).limit(1);
+  const dataUrl = (file: { mime: string; bytes: Buffer } | undefined) => (file ? `data:${file.mime};base64,${Buffer.from(file.bytes).toString("base64")}` : null);
   const { views, saves, taps } = await statsFor(userId, card.id);
   return {
     slug: card.slug,
     label: card.label,
     isDefault: card.isDefault,
     status: card.status,
+    turnedOffByAdminAt: card.blockedAt,
     publicProfile: card.publicProfile,
     name: { first: card.firstName, last: card.lastName, display: card.displayName, pronouns: card.pronouns },
     jobTitle: card.jobTitle,
@@ -29,7 +33,8 @@ async function exportCard(userId: string, card: CardRow) {
     socials: card.socialsJson,
     visibility: card.visibilityJson,
     theme: card.cardThemeJson,
-    photo: image ? `data:${image.mime};base64,${Buffer.from(image.bytes).toString("base64")}` : null,
+    photo: dataUrl(image),
+    logo: dataUrl(logo),
     analytics: { views, saves, taps },
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
