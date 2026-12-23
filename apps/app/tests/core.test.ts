@@ -11,10 +11,15 @@ import { assessPassword } from "../lib/password-policy";
 import { tapTarget } from "../lib/analytics";
 import { accentOf } from "../lib/constants";
 import { safeNext } from "../lib/time";
+import nodemailer from "nodemailer";
 import { Secret, TOTP } from "otpauth";
 import { createTotp, generateBackupCodes, hashBackupCode, normalizeBackupCode, totpStep } from "../lib/totp";
 import { validateUsernameFormat } from "../lib/username";
 import { buildVcard } from "../lib/vcard";
+import { cardMetadata } from "../lib/card-meta";
+import { actionLabel, deviceLabel, eventLabel } from "../lib/labels";
+import { sendMail } from "../lib/mail";
+import { noticeFrom, withNotice } from "../lib/notices";
 import type { PublicCard } from "../lib/profile";
 
 describe("embedded migrations", () => {
@@ -185,6 +190,36 @@ describe("redirects and vcards", () => {
     assert.ok(lines.includes("URL:https://example.com/a;b?x=1,2"), "a URL is not escaped as text");
   });
 
+  it("cuts the name where the profile does, and never adds a name the card does not show", () => {
+    const n = (over: Partial<PublicCard>) => buildVcard({ ...card, ...over }).split("\r\n").find((line) => line.startsWith("N:"));
+    assert.equal(n({ name: "Mary Ann Smith", firstName: "Mary Ann", lastName: "Smith" }), "N:Smith;Mary Ann;;;");
+    assert.equal(n({ name: "Dr. Mary Ann Smith", firstName: "Mary Ann", lastName: "Smith" }), "N:Smith;Dr. Mary Ann;;;");
+    assert.equal(n({ name: "Ludwig van Beethoven", firstName: "Ludwig", lastName: "" }), "N:van Beethoven;Ludwig;;;");
+    assert.equal(n({ name: "Annie", firstName: "Mary Ann", lastName: "Smith" }), "N:;Annie;;;");
+    assert.doesNotMatch(buildVcard({ ...card, name: "Annie", firstName: "Mary Ann", lastName: "Smith" }), /Smith/);
+  });
+
+  it("puts the photo and social links in the saved contact", () => {
+    const bytes = Buffer.from(Array.from({ length: 400 }, (_, i) => i % 256));
+    const social = { ...card, phones: [{ label: "Front desk", number: "+1 555 0101" }], socials: [{ id: "linkedin", url: "https://www.linkedin.com/in/ada" }] };
+    const file = buildVcard(social, { mime: "image/jpeg", bytes });
+    const lines = file.split("\r\n");
+    assert.ok(lines.includes("item1.X-ABLabel:Front desk"));
+    assert.ok(lines.includes("item2.URL:https://www.linkedin.com/in/ada"), "a group number is used once");
+    assert.ok(lines.includes("item2.X-ABLabel:LinkedIn"));
+    const photo = file.replace(/\r\n /g, "").split("\r\n").find((line) => line.startsWith("PHOTO"));
+    assert.equal(photo, `PHOTO;ENCODING=b;TYPE=JPEG:${bytes.toString("base64")}`);
+    assert.ok(lines.every((line) => line.length <= 75));
+    assert.doesNotMatch(buildVcard(social, { mime: "image/webp", bytes }), /PHOTO/, "contacts apps do not read WebP");
+  });
+
+  it("does not double the full stop after a company name", () => {
+    const text = (over: Partial<PublicCard>) => cardMetadata({ ...card, title: "", ...over }).description;
+    assert.equal(text({ company: "Example Inc.", bio: "Hello." }), "Example Inc. Hello.");
+    assert.equal(text({ company: "Example", bio: "Hello." }), "Example. Hello.");
+    assert.equal(text({ company: "Example Inc.", bio: "" }), "Example Inc.");
+  });
+
   it("counts only taps on links the card shows", () => {
     const shown = { email: "ada@example.com", phones: [{ label: "Work", number: "+1 555 0100" }] };
     assert.equal(tapTarget(shown, "email"), "email");
@@ -196,6 +231,50 @@ describe("redirects and vcards", () => {
   it("does not mistake object internals for an accent", () => {
     assert.equal(accentOf("orange"), "orange");
     for (const junk of ["constructor", "toString", "__proto__", "", null]) assert.equal(accentOf(junk), "cyan");
+  });
+});
+
+describe("messages and labels", () => {
+  it("shows only its own status messages, whatever the address says", () => {
+    const url = new URL(withNotice("/dashboard", "Name reserved. A user already has it and keeps it until they change it."), "https://app.test");
+    assert.equal(noticeFrom(url.searchParams.get("notice")), "Name reserved. A user already has it and keeps it until they change it.");
+    for (const other of ["Your account is locked. Call us.", "profile saved", "", null]) assert.equal(noticeFrom(other), null);
+  });
+
+  it("has a name for every logged action", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..", "lib");
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));
+    const actions = new Set(files.flatMap((name) => [...readFileSync(join(root, name), "utf8").matchAll(/\baction: "([a-z_]+)"/g)].map((match) => match[1])));
+    assert.ok(actions.size > 20);
+    const labels = readFileSync(join(root, "labels.ts"), "utf8");
+    for (const action of actions) assert.match(labels, new RegExp(`^  ${action}: "`, "m"), `${action} needs a name in lib/labels.ts`);
+    assert.equal(actionLabel("constructor"), "Constructor");
+  });
+
+  it("names devices and card activity in plain words", () => {
+    assert.equal(deviceLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"), "Safari on iPhone");
+    assert.equal(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0"), "Edge on Windows");
+    assert.equal(deviceLabel("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"), "Chrome on Android");
+    assert.equal(deviceLabel("curl/8.5.0"), "curl/8.5.0");
+    assert.equal(deviceLabel(null), "Unknown device");
+    assert.equal(eventLabel("save", "vcard"), "Contact saved");
+    assert.equal(eventLabel("tap", "phone:+1 555 0100"), "Phone number +1 555 0100 tapped");
+    assert.equal(eventLabel("tap", "social-github"), "GitHub opened");
+    assert.equal(eventLabel("tap", "web-0"), "Website 1 opened");
+  });
+
+  it("sends a reply to the person who wrote, not to the no-reply sender", async (t) => {
+    const sent: Record<string, unknown>[] = [];
+    t.mock.method(nodemailer, "createTransport", () => ({ sendMail: async (mail: Record<string, unknown>) => void sent.push(mail) }));
+    t.mock.method(console, "log", () => {});
+    const before = { ...process.env };
+    Object.assign(process.env, { SMTP_HOST: "smtp.test", SMTP_USER: "user", SMTP_PASSWORD: "unused" });
+    try {
+      await sendMail({ to: "owner@example.test", subject: "Hello", text: "Hi", replyTo: "visitor@example.test" });
+    } finally {
+      for (const name of ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"]) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
+    }
+    assert.equal(sent[0].replyTo, "visitor@example.test");
   });
 });
 

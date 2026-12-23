@@ -11,7 +11,7 @@ export default function CardsPreview() {
             <p className="text-xs uppercase tracking-widest text-nc-cyan">Free</p>
             <h1 className="page-title">My cards</h1>
           </div>
-          <p className="text-sm text-nc-muted">1 of 1</p>
+          <p className="text-sm text-nc-muted">1 of 1 personas</p>
         </div>
         <ul className="mt-4 grid gap-2">
           <li className="flex flex-wrap items-center gap-2 rounded-xl border border-nc-line px-3 py-3">

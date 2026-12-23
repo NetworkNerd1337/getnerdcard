@@ -24,18 +24,18 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-4">
       <h1 className="font-display text-3xl font-semibold">{user.username}</h1>
-      <p className="text-sm text-nc-muted">{catalog[plan.plan].name} · {plan.status} · {cards.length} card{cards.length === 1 ? "" : "s"}{plan.compPlan ? ` · complimentary ${catalog[plan.compPlan].name}` : ""}</p>
+      <p className="text-sm text-nc-muted">{catalog[plan.plan].name} plan · {plan.status === "none" ? "no Stripe subscription" : `Stripe: ${plan.status.replace(/_/g, " ")}`} · {cards.length} card{cards.length === 1 ? "" : "s"}{plan.compPlan ? ` · complimentary ${catalog[plan.compPlan].name}` : ""}</p>
       <form action={grantPlanAction} className="panel flex flex-wrap items-end gap-2 p-4">
         <input type="hidden" name="id" value={user.id} />
         <label className="text-sm">Complimentary plan
           <select className="field mt-1" name="plan" defaultValue={plan.compPlan ?? "none"}>
             <option value="none">None</option>
-            <option value="free">Free</option>
             <option value="pro">Pro</option>
             <option value="ultra">Pro Ultra</option>
           </select>
         </label>
         <button className="btn btn-primary">Save complimentary plan</button>
+        <p className="basis-full text-sm text-nc-muted">A free plan next to what the person pays for. The higher of the two counts. Lowering it pauses extra personas and keeps them.</p>
       </form>
       {user.bootstrapKind ? <p className="text-sm text-nc-orange">Bootstrap account: {user.bootstrapKind}{user.mfaRequired ? " · email MFA required" : ""}</p> : null}
       <AdminEditForm

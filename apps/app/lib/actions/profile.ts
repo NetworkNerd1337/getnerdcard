@@ -7,19 +7,23 @@ import type { ActionState } from "@/lib/action-state";
 import { duplicateKey, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { accentOf, VERIFY_HOURS } from "@/lib/constants";
+import { updateCustomerEmail } from "@/lib/billing";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
 import { imageKind } from "@/lib/images";
-import { sendMail } from "@/lib/mail";
+import { SUPPORT_EMAIL } from "@/lib/legal";
+import { trySendMail } from "@/lib/mail";
 import { notify } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { rateLimit } from "@/lib/rate-limit";
 import { editableCard, removeCardImage, saveCardImage, saveCardProfile, selectCard } from "@/lib/cards";
+import { withNotice } from "@/lib/notices";
 import { users, type AddressValue, type PhoneValue, type WebsiteValue } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { SOCIALS, validHttpUrl } from "@/lib/socials";
-import { issueToken } from "@/lib/tokens";
+import { consumeToken, issueToken, revokeTokens } from "@/lib/tokens";
 import { usernameMessage } from "@/lib/username";
 
 async function authed() {
@@ -135,7 +139,7 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
   await selectCard(user.id, owned.card.id);
   const meta = await requestMeta();
   await audit({ action: "profile_update", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
-  redirect("/dashboard/profile?notice=Profile+saved");
+  redirect(withNotice("/dashboard/profile", "Profile saved"));
 }
 
 export async function uploadAvatarAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -150,17 +154,17 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   if (!owned.ok) return { error: owned.error };
   await saveCardImage(owned.card, mime, bytes);
   await selectCard(gate.session.user.id, owned.card.id);
-  redirect("/dashboard/profile?notice=Photo+saved");
+  redirect(withNotice("/dashboard/profile", "Photo saved"));
 }
 
 export async function removeAvatarAction(formData: FormData): Promise<void> {
   const gate = await authed();
   if (!gate.session) return;
   const owned = await editableCard(gate.session.user, String(formData.get("card") || ""));
-  if (!owned.ok) redirect(`/dashboard/profile?notice=${encodeURIComponent(owned.error)}`);
+  if (!owned.ok) redirect(withNotice("/dashboard/profile", owned.error));
   await removeCardImage(owned.card);
   await selectCard(gate.session.user.id, owned.card.id);
-  redirect("/dashboard/profile?notice=Photo+removed");
+  redirect(withNotice("/dashboard/profile", "Photo removed"));
 }
 
 export async function changePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -189,32 +193,36 @@ export async function changeEmailAction(_prev: ActionState, formData: FormData):
   const email = normalizeEmail(String(formData.get("email") || ""));
   if (!email) return { error: "Enter a valid email address." };
   if (email === user.email) return { error: "That is already your email." };
+  // Per account. It limits both password guesses and mail to addresses that are not the account's.
+  const limited = await rateLimit(`email-change:${user.id}`, "reset");
+  if (!limited.ok) return { error: limited.message };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
+  const sent = { ok: `Check ${email} for a confirmation link. Your email stays the same until you open it.` };
   const taken = await (await getDb()).select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (taken.length) return { ok: "Check the new inbox for a confirmation link." };
+  if (taken.length) return sent;
   await (await getDb()).update(users).set({ pendingEmail: email, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, user.id));
   const raw = await issueToken({ userId: user.id, purpose: "email_change", hours: VERIFY_HOURS, payload: email });
   const link = `${(process.env.APP_URL || "http://127.0.0.1:3001").replace(/\/$/, "")}/dashboard/profile?emailToken=${encodeURIComponent(raw)}`;
-  await sendMail({
+  const mailed = await trySendMail("email-change", {
     to: email,
     subject: "Confirm your new NerdCard email",
     text: `Sign in and open this link to confirm ${email} for ${user.username}:\n\n${link}\n\nThis link expires in 24 hours.`,
   });
+  if (!mailed) return { error: "We could not send the confirmation email. Try again in a few minutes." };
   const meta = await requestMeta();
   await audit({ action: "email_change_request", userId: user.id, ip: meta.ip, userAgent: meta.userAgent });
-  return { ok: "Check the new inbox for a confirmation link." };
+  return sent;
 }
 
 export async function confirmEmailChangeAction(formData: FormData): Promise<void> {
   const gate = await authed();
   if (gate.error || !gate.session) redirect("/login?next=/dashboard/profile");
-  const { consumeToken } = await import("@/lib/tokens");
   const consumed = await consumeToken(String(formData.get("token") || ""), "email_change");
   if (!consumed || consumed.userId !== gate.session.user.id || !consumed.payload) {
-    redirect("/dashboard/profile?notice=Link+invalid+or+expired");
+    redirect(withNotice("/dashboard/profile", "Link invalid or expired"));
   }
   const email = normalizeEmail(consumed.payload || "");
-  if (!email) redirect("/dashboard/profile?notice=Link+invalid+or+expired");
+  if (!email) redirect(withNotice("/dashboard/profile", "Link invalid or expired"));
   const previous = gate.session.user.email;
   let taken = false;
   try {
@@ -228,10 +236,13 @@ export async function confirmEmailChangeAction(formData: FormData): Promise<void
     if (duplicateKey(error) !== "email") throw error;
     taken = true;
   }
-  if (taken) redirect("/dashboard/profile?notice=Another+account+now+uses+that+email");
-  await notify({ email: previous }, "Your NerdCard email changed", [`Your sign-in email is now ${email}.`]);
+  if (taken) redirect(withNotice("/dashboard/profile", "Another account now uses that email"));
+  // A reset link that went to the old inbox must not open the account anymore.
+  await revokeTokens(gate.session.user.id, "password_reset");
+  await updateCustomerEmail(gate.session.user.id, email);
+  await notify({ email: previous }, "Your NerdCard email changed", [`Your sign-in email is now ${email}.`, `If this was not you, contact support: ${SUPPORT_EMAIL}`]);
   await audit({ action: "email_change_complete", userId: gate.session.user.id });
-  redirect("/dashboard/profile?notice=Email+updated");
+  redirect(withNotice("/dashboard/profile", "Email updated"));
 }
 
 export async function deleteAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -253,5 +264,5 @@ export async function deleteAccountAction(_prev: ActionState, formData: FormData
   await (await getDb()).delete(users).where(eq(users.id, user.id));
   const { clearSessionCookie } = await import("@/lib/session");
   await clearSessionCookie();
-  redirect("/?notice=Account+deleted");
+  redirect(withNotice("/", "Account deleted"));
 }

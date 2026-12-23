@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   disableMfaAction,
   enableEmailMfaAction,
@@ -11,8 +11,24 @@ import {
 import { changePasswordAction } from "@/lib/actions/profile";
 import { logoutOthersAction } from "@/lib/actions/auth";
 import type { ActionState } from "@/lib/action-state";
+import { EmailForm } from "@/components/email-form";
 import { StrengthMeter } from "@/components/strength-meter";
-import { useState } from "react";
+
+function CurrentPassword() {
+  return (
+    <label className="block text-sm">Current password
+      <input className="field mt-1" name="current" type="password" autoComplete="current-password" required />
+    </label>
+  );
+}
+
+function SecondFactor() {
+  return (
+    <label className="block text-sm">Authenticator or backup code
+      <input className="field mt-1" name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required />
+    </label>
+  );
+}
 
 export function SecurityPanel({
   username,
@@ -36,14 +52,19 @@ export function SecurityPanel({
   const codes = confirmState.codes || codesState.codes;
   return (
     <div className="grid gap-4">
+      <EmailForm email={email} />
       <form action={passwordAction} className="panel space-y-3 p-5">
         <h2 className="font-semibold">Change password</h2>
-        <input className="field" name="current" type="password" placeholder="Current password" required />
-        <input className="field" name="password" type="password" placeholder="New password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <CurrentPassword />
+        <label className="block text-sm">New password
+          <input className="field mt-1" name="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
         <StrengthMeter password={password} username={username} email={email} />
-        <input className="field" name="confirm" type="password" placeholder="Confirm new password" required />
-        {passwordState.error ? <p className="text-sm text-nc-danger">{passwordState.error}</p> : null}
-        {passwordState.ok ? <p className="text-sm text-nc-ok">{passwordState.ok}</p> : null}
+        <label className="block text-sm">Confirm new password
+          <input className="field mt-1" name="confirm" type="password" autoComplete="new-password" required />
+        </label>
+        {passwordState.error ? <p className="text-sm text-nc-danger" role="alert">{passwordState.error}</p> : null}
+        {passwordState.ok ? <p className="text-sm text-nc-ok" role="status">{passwordState.ok}</p> : null}
         <button className="btn btn-primary" disabled={passwordPending}>Update password</button>
       </form>
 
@@ -54,19 +75,19 @@ export function SecurityPanel({
         </p>
         {!required ? (
           <form action={emailAction} className="grid gap-2">
-            <input className="field" name="current" type="password" placeholder="Current password" required />
-            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
+            <CurrentPassword />
+            {method === "totp" ? <SecondFactor /> : null}
             <button className="btn btn-ghost w-fit" disabled={emailPending}>Use email codes</button>
-            {emailState.error ? <p className="text-sm text-nc-danger">{emailState.error}</p> : null}
-            {emailState.ok ? <p className="text-sm text-nc-ok">{emailState.ok}</p> : null}
+            {emailState.error ? <p className="text-sm text-nc-danger" role="alert">{emailState.error}</p> : null}
+            {emailState.ok ? <p className="text-sm text-nc-ok" role="status">{emailState.ok}</p> : null}
           </form>
         ) : null}
         {!required ? (
           <form action={startAction} className="grid gap-2">
-            <input className="field" name="current" type="password" placeholder="Current password" required />
-            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
+            <CurrentPassword />
+            {method === "totp" ? <SecondFactor /> : null}
             <button className="btn btn-ghost w-fit" disabled={startPending}>{method === "totp" ? "Replace authenticator" : "Set up authenticator"}</button>
-            {startState.error ? <p className="text-sm text-nc-danger">{startState.error}</p> : null}
+            {startState.error ? <p className="text-sm text-nc-danger" role="alert">{startState.error}</p> : null}
             {startState.totp ? (
               <div>
                 <img src={startState.totp.qr} alt="Authenticator QR code" width={180} height={180} />
@@ -77,27 +98,29 @@ export function SecurityPanel({
         ) : null}
         {startState.totp ? (
           <form action={confirmAction} className="grid gap-2">
-            <input className="field" name="code" inputMode="numeric" placeholder="Code from the app" required />
+            <label className="block text-sm">Code from the app
+              <input className="field mt-1" name="code" inputMode="numeric" autoComplete="one-time-code" required />
+            </label>
             <button className="btn btn-primary w-fit" disabled={confirmPending}>Confirm authenticator</button>
           </form>
         ) : null}
         {method && !required ? (
           <form action={disableAction} className="grid gap-2">
-            <input className="field" name="current" type="password" placeholder="Current password" required />
-            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
+            <CurrentPassword />
+            {method === "totp" ? <SecondFactor /> : null}
             <button className="btn btn-ghost w-fit" disabled={disablePending}>Turn off MFA</button>
-            {disableState.error ? <p className="text-sm text-nc-danger">{disableState.error}</p> : null}
-            {disableState.ok ? <p className="text-sm text-nc-ok">{disableState.ok}</p> : null}
+            {disableState.error ? <p className="text-sm text-nc-danger" role="alert">{disableState.error}</p> : null}
+            {disableState.ok ? <p className="text-sm text-nc-ok" role="status">{disableState.ok}</p> : null}
           </form>
         ) : null}
         {method === "totp" ? (
           <form action={codesAction} className="grid gap-2">
-            <input className="field" name="current" type="password" placeholder="Current password" required />
-            <input className="field" name="code" placeholder="Authenticator or backup code" required />
+            <CurrentPassword />
+            <SecondFactor />
             <button className="btn btn-ghost w-fit" disabled={codesPending}>Regenerate backup codes</button>
           </form>
         ) : null}
-        {confirmState.error || codesState.error ? <p className="text-sm text-nc-danger">{confirmState.error || codesState.error}</p> : null}
+        {confirmState.error || codesState.error ? <p className="text-sm text-nc-danger" role="alert">{confirmState.error || codesState.error}</p> : null}
         {codes ? (
           <div className="rounded-xl bg-nc-bg p-3">
             <p className="text-sm font-semibold">Save these backup codes now.</p>
@@ -107,8 +130,8 @@ export function SecurityPanel({
       </section>
       <form action={othersAction}>
         <button className="btn btn-ghost">Sign out other sessions</button>
-        {others.ok ? <p className="mt-2 text-sm text-nc-ok">{others.ok}</p> : null}
-        {others.error ? <p className="mt-2 text-sm text-nc-danger">{others.error}</p> : null}
+        {others.ok ? <p className="mt-2 text-sm text-nc-ok" role="status">{others.ok}</p> : null}
+        {others.error ? <p className="mt-2 text-sm text-nc-danger" role="alert">{others.error}</p> : null}
       </form>
     </div>
   );

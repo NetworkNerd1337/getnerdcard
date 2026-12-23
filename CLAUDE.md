@@ -45,4 +45,6 @@ TEST_DATABASE_URL=mysql://root:nerdcard@127.0.0.1:3306/nerdcard_test node --impo
 
 **Sessions and MFA are our own code.** Middleware sets the security headers and CSP and protects nothing. The check is `getSession()` in each page, action, and route. Server actions also call `assertSameOrigin()`. Failed attempts are counted per account as well as per IP, because the client controls `X-Forwarded-For`. One-time values (email links, backup codes, authenticator steps) are spent with a single conditional `UPDATE`, never read and then written.
 
+**Status messages and logs.** A redirect shows a message with `withNotice()`, and only texts in `lib/notices.ts` are displayed, because the address is anyone's to write. A new `audit()` action needs a name in `lib/labels.ts`; a test checks it. Record card activity with `countVisit()`, not `recordEvent()`, so owners do not count themselves. Show database times with `<LocalTime>`.
+
 **Server to client.** Pass client components only the fields they use. A whole `users` row given as a prop puts the password hash and the encrypted authenticator secret in the page source. React clears uncontrolled fields after a form action returns, so forms that can fail validation use `keepFields()` from `lib/keep-fields.ts`.

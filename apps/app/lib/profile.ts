@@ -52,6 +52,8 @@ export function avatarSrc(username: string, slug: string, version: string | null
 export type PublicCard = {
   username: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   pronouns: string;
   title: string;
   company: string;
@@ -81,6 +83,8 @@ export function toPublicCard(user: Pick<UserRow, "username" | "email" | "status"
   return {
     username: user.username,
     name: displayNameOf({ ...card, username: user.username }),
+    firstName: card.firstName,
+    lastName: card.lastName,
     pronouns: vis.pronouns ? card.pronouns : "",
     title: vis.title ? card.jobTitle : "",
     company: vis.company ? card.company : "",

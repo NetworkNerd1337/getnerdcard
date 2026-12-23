@@ -2,7 +2,7 @@ import { portalAction } from "@/lib/actions/billing";
 import { cardOnFile, displayPrice, publishableKey, refreshSubscription } from "@/lib/billing";
 import { accountPlan } from "@/lib/cards";
 import { PlanCheckout } from "@/components/plan-checkout";
-import { planCatalog, stripeConfigured, stripeGrantsPlan } from "@/lib/plan";
+import { choiceForPrice, maxPlan, planCatalog, stripeConfigured, stripeGrantsPlan } from "@/lib/plan";
 import { getSession } from "@/lib/session";
 
 export const metadata = { title: "Plans & billing" };
@@ -28,6 +28,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const catalog = planCatalog();
   const ready = stripeConfigured();
   const overridden = Boolean(plan.override);
+  const subscribed = stripeGrantsPlan(plan.status);
+  const { compPlan } = plan;
   const [proMonth, proYear, ultraMonth, ultraYear, card] = overridden
     ? ["", "", "", "", null]
     : await Promise.all([
@@ -54,16 +56,35 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <p className="mt-2 text-sm text-nc-muted">One public card at your username. Always included.</p>
       </article>
       {overridden ? (
-        <p className="panel p-4 text-sm" role="status">Plan set by an administrator. Purchases and cancellation stay off until that override is cleared. Your Stripe subscription, if you have one, is unchanged.</p>
+        <p className="panel p-4 text-sm" role="status">Plan set by an administrator. You cannot buy or change a plan while it is set.{subscribed ? " You also have a paid subscription. It keeps renewing until you cancel it below." : ""}</p>
       ) : (
         <>
           {card ? <p className="text-sm text-nc-muted">Card on file from Stripe: {card.brand} ···· {card.last4}, expires {card.expMonth}/{card.expYear}. NerdCard does not store this.</p> : null}
-          <PlanCheckout ready={ready} publishableKey={ready ? publishableKey() : ""} prices={{ proMonth, proYear, ultraMonth, ultraYear }} subscribed={stripeGrantsPlan(plan.status)} />
-          <form action={portalAction}>
-            <button className="btn btn-ghost" disabled={!plan.stripeCustomerId}>Manage payment method</button>
-          </form>
+          <PlanCheckout
+            ready={ready}
+            publishableKey={ready ? publishableKey() : ""}
+            prices={{ proMonth, proYear, ultraMonth, ultraYear }}
+            limits={{ pro: catalog.pro.cards, ultra: catalog.ultra.cards }}
+            subscribed={subscribed}
+            current={choiceForPrice(plan.stripePriceId)}
+            canceling={plan.cancelAtPeriodEnd}
+            complimentary={(["pro", "ultra"] as const).filter((id) => compPlan !== null && maxPlan(compPlan, id) === compPlan)}
+          />
         </>
       )}
+      {plan.stripeCustomerId ? (
+        <section className="panel space-y-3 p-5">
+          <h2 className="font-display text-xl">{subscribed ? "Cancel or manage your subscription" : "Payment methods and invoices"}</h2>
+          <p className="text-sm text-nc-muted">
+            {subscribed
+              ? "Stripe's page opens. Cancel there, change your card, or get your invoices. After you cancel, you keep the plan until the end of the period you paid for."
+              : "Stripe's page opens with your saved cards and past invoices."}
+          </p>
+          <form action={portalAction}>
+            <button className="btn btn-ghost">{subscribed ? "Cancel or manage" : "Open Stripe"}</button>
+          </form>
+        </section>
+      ) : null}
     </div>
   );
 }

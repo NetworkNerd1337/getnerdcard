@@ -42,9 +42,9 @@ Set these on the **app** Web App (`apps/app`). The marketing site only needs `NE
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Hostinger SMTP. Typical values: `smtp.hostinger.com`, `465`, `true`. |
 | `MAIL_FROM` | Default `NerdCard <noreply@getnerdcard.com>`. |
 | `APP_URL` | Public app origin, `https://app.getnerdcard.com`. |
-| `ADMIN_USERNAME`, `ADMIN_EMAIL` | First admin (`networknerd1337`, `ryan@networknerd1337.com`). |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL` | First admin (`networknerd1337`, `ryan@networknerd1337.com`). Created once, when no account uses either value. `ADMIN_EMAIL` also receives the support form. |
 | `ASSISTANT_USERNAME` | Defaults to `grokbot` when unset. |
-| `ASSISTANT_EMAIL` | No default. The account is skipped when this is empty. Set `networknerd1337@mail.grokbot.com`. |
+| `ASSISTANT_EMAIL` | No default. The account is skipped when this is empty. Use a mailbox that you control, because its sign-in codes go there. |
 | `ASSISTANT_ROLE` | `user` (default) or `admin`. |
 | `AUTH_SECRET`, `DATA_ENCRYPTION_KEY` | At least 32 characters each. |
 | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe API keys. Empty means purchases show “Coming soon”. See [STRIPE_SETUP.md](STRIPE_SETUP.md). |
@@ -52,7 +52,7 @@ Set these on the **app** Web App (`apps/app`). The marketing site only needs `NE
 | `PLAN_PRO_CARD_LIMIT`, `PLAN_ULTRA_CARD_LIMIT` | Optional. Default 5 and 10 cards total. Free is 1. |
 | `NERDCARD_DATA_DIR` | Optional directory **outside** the app folder for generated secrets. |
 
-When SMTP is not configured, startup logs only that the bootstrap email was not sent. It does not print the recipient, the link, or the token. The running app, and only when `NODE_ENV` is not `production`, prints the message text so a local developer can follow a confirmation link. Production never prints message bodies, codes, or links. A missing SMTP setup in production fails the send.
+When SMTP is not configured, startup logs only that the bootstrap email was not sent. It does not print the recipient, the link, or the token. The invite goes out on the first start that has SMTP. Until then, **Forgot password** prints a link in the log of a development server. The running app, and only when `NODE_ENV` is not `production`, prints the message text so a local developer can follow a confirmation link. Production never prints message bodies, codes, or links. A missing SMTP setup in production fails the send.
 
 ### Secrets trade-off
 
@@ -62,7 +62,7 @@ A database copy then includes the keys, so a dump can decrypt TOTP secrets and f
 
 ### Bootstrap accounts
 
-On startup, if the admin user does not exist and both `ADMIN_EMAIL` and `ADMIN_USERNAME` are set, the app creates that admin with a verified email and **no password**, then emails one 72-hour set-password link. Later restarts do not send it again. Forgot password sends a new link.
+On startup, if no account uses that email or username and both `ADMIN_EMAIL` and `ADMIN_USERNAME` are set, the app creates that admin with a verified email and **no password**, then emails one 72-hour set-password link. Later restarts do not send it again. Forgot password sends a new link.
 
 If `ASSISTANT_EMAIL` is set, the same thing happens for the assistant. The username defaults to `grokbot`. The role is a normal user unless `ASSISTANT_ROLE=admin`. Email MFA is turned on and required, so after the password step a sign-in code is emailed to that inbox. There is no TOTP secret and the account cannot turn MFA off. The creation is written to the audit log as `bootstrap_account`. An admin can see the bootstrap label in the user list and can disable the account. Plus-addressing (`name+tag@host`) is accepted for every email field; the assistant mailbox itself has no plus tag.
 

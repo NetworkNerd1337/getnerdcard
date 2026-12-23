@@ -5,6 +5,7 @@ import type { ActionState } from "@/lib/action-state";
 import { beginCheckout, portalUrl } from "@/lib/billing";
 import { storedPlan } from "@/lib/cards";
 import { assertSameOrigin } from "@/lib/http";
+import { withNotice } from "@/lib/notices";
 import { stripeConfigured } from "@/lib/plan";
 import { getSession } from "@/lib/session";
 import { logStripeError } from "@/lib/stripe-error";
@@ -46,8 +47,8 @@ export async function portalAction(): Promise<void> {
     url = await portalUrl(gate.session.user.id);
   } catch (error) {
     logStripeError(error, "portal");
-    redirect("/dashboard/billing?notice=Billing+is+not+available+yet");
+    redirect(withNotice("/dashboard/billing", "Billing is not available yet"));
   }
-  if (!url) redirect("/dashboard/billing?notice=Coming+soon");
+  if (!url) redirect(withNotice("/dashboard/billing", "Coming soon"));
   redirect(url);
 }

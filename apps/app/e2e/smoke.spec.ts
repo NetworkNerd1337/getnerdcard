@@ -14,3 +14,12 @@ test("landing, login dialog, and auth redirects", async ({ page }) => {
   await page.goto("/no-such-card-zzz");
   await expect(page.getByRole("heading", { name: /is not here/i })).toBeVisible();
 });
+
+test("a public card stays dark in the light theme", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("nc-theme", "light"));
+  await page.goto("/e2e/card");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const card = page.locator(".card-face");
+  await expect(card).toHaveCSS("background-color", "rgb(7, 24, 46)");
+  await expect(card).toHaveCSS("color", "rgb(231, 242, 251)");
+});

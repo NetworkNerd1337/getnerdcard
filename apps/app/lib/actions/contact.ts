@@ -30,6 +30,7 @@ export async function contactAction(_prev: ActionState, formData: FormData): Pro
   const to = process.env.ADMIN_EMAIL || "ryan@networknerd1337.com";
   const sent = await trySendMail("contact", {
     to,
+    replyTo: email,
     subject: `NerdCard contact from ${parsed.data.name}`,
     text: `From: ${parsed.data.name} <${email}>\n\n${parsed.data.message}`,
   });

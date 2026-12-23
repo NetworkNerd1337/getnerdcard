@@ -7,7 +7,8 @@ export const cardRobots = { index: false, follow: true } as const;
 export function cardMetadata(card: PublicCard): Metadata {
   const role = [card.title, card.company].filter(Boolean).join(", ");
   const title = card.name || card.username;
-  const bits = [role, card.bio].filter(Boolean).join(". ");
+  // A company such as "Example Inc." already ends the sentence.
+  const bits = [card.bio ? role.replace(/\.$/, "") : role, card.bio].filter(Boolean).join(". ");
   const description = (bits || `${title} on NerdCard.`).slice(0, 160);
   const image = card.hasAvatar ? `/api/avatar/${card.username}/${card.slug}` : "/brand/nc-monogram.webp";
   const alt = role ? `${title}, ${role}, on NerdCard` : `${title} on NerdCard`;

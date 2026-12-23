@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { CARD_COOKIE } from "@/lib/constants";
 import { idsToDeactivate, idsToReactivate, nextSlug, personasToDelete, slugifyCard, type CardSlot } from "@/lib/card-policy";
 import { getDb, type Database } from "@/lib/db";
+import type { NoticeText } from "@/lib/notices";
 import { displayNameOf } from "@/lib/profile";
 import { cardLimit, isPlanId, planWithOverride, type PlanId } from "@/lib/plan";
 import {
@@ -30,6 +31,7 @@ export type AccountPlan = {
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
   stripeCustomerId: string | null;
+  stripePriceId: string | null;
 };
 
 function slot(card: CardRow): CardSlot {
@@ -69,7 +71,8 @@ export async function subscriptionRow(userId: string): Promise<SubscriptionRow |
 async function planOf(db: Executor, userId: string): Promise<AccountPlan> {
   const [owner] = await db.select({ planOverride: users.planOverride }).from(users).where(eq(users.id, userId)).limit(1);
   const [row] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
-  const compPlan = row?.compPlan && isPlanId(row.compPlan) ? row.compPlan : null;
+  // A complimentary Free plan gives nothing. It counts as none.
+  const compPlan = row?.compPlan && isPlanId(row.compPlan) && row.compPlan !== "free" ? row.compPlan : null;
   const stripePlan = row?.stripePlan && isPlanId(row.stripePlan) ? row.stripePlan : "free";
   const resolved = planWithOverride({ override: owner?.planOverride, compPlan, stripePlan, status: row?.status ?? "none" });
   return {
@@ -82,6 +85,7 @@ async function planOf(db: Executor, userId: string): Promise<AccountPlan> {
     cancelAtPeriodEnd: Boolean(row?.cancelAtPeriodEnd),
     currentPeriodEnd: row?.currentPeriodEnd ?? null,
     stripeCustomerId: row?.stripeCustomerId ?? null,
+    stripePriceId: row?.stripePriceId ?? null,
   };
 }
 
@@ -309,6 +313,28 @@ export async function setDefaultCard(userId: string, cardId: string): Promise<bo
   });
 }
 
+/** Changes the name in the owner's list. The slug stays, so links and QR codes that are already out keep working. */
+export async function renameCard(card: CardRow, label: string): Promise<boolean> {
+  const clean = label.trim().slice(0, 80);
+  if (!clean) return false;
+  await (await getDb()).update(cards).set({ label: clean, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(cards.id, card.id));
+  return true;
+}
+
+/** Removes a persona with its photo and analytics. The default stays, because the username always needs a card. */
+export async function deleteCard(userId: string, cardId: string): Promise<{ ok: true; name: string } | { ok: false; reason: "missing" | "default" }> {
+  return (await getDb()).transaction(async (tx) => {
+    await lockOwner(tx, userId);
+    const card = (await cardsOf(tx, userId)).find((row) => row.id === cardId);
+    if (!card) return { ok: false, reason: "missing" } as const;
+    if (card.isDefault) return { ok: false, reason: "default" } as const;
+    await tx.delete(analyticsEvents).where(eq(analyticsEvents.cardId, card.id));
+    await tx.delete(cards).where(and(eq(cards.id, card.id), eq(cards.userId, userId)));
+    await applyLimit(tx, userId);
+    return { ok: true, name: card.label } as const;
+  });
+}
+
 export type CardProfileInput = {
   firstName: string;
   lastName: string;
@@ -331,7 +357,7 @@ export type CardProfileInput = {
  * The card a form was opened for. The selected-card cookie can change in another tab while a form is
  * open, so forms send the card id. A form without one falls back to the selected card.
  */
-export async function editableCard(user: UserRow, cardId: string): Promise<{ ok: true; card: CardRow } | { ok: false; error: string }> {
+export async function editableCard(user: UserRow, cardId: string): Promise<{ ok: true; card: CardRow } | { ok: false; error: NoticeText }> {
   const card = cardId ? (await listCards(user.id)).find((row) => row.id === cardId) : await selectedCard(user);
   if (!card) return { ok: false, error: "That persona no longer exists. Refresh the page." };
   if (card.status === "inactive") return { ok: false, error: "This persona is paused. Set it as your public card, or upgrade, to edit it." };

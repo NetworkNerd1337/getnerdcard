@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import type { RowDataPacket } from "mysql2";
 import type Stripe from "stripe";
 import type { UserRow } from "../lib/schema";
 
@@ -19,7 +20,9 @@ describe("database behavior", { skip }, () => {
   before(async () => {
     assert.match(new URL(url).pathname, /test/, "TEST_DATABASE_URL must name a test database");
     process.env.DATABASE_URL = url;
-    for (const name of ["ADMIN_EMAIL", "ASSISTANT_EMAIL", "STRIPE_SECRET_KEY"]) delete process.env[name];
+    for (const name of ["ASSISTANT_EMAIL", "STRIPE_SECRET_KEY", "SMTP_HOST"]) delete process.env[name];
+    process.env.ADMIN_USERNAME = `a${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    process.env.ADMIN_EMAIL = `${process.env.ADMIN_USERNAME}@example.test`;
     db = await import("../lib/db");
     cards = await import("../lib/cards");
   });
@@ -51,6 +54,56 @@ describe("database behavior", { skip }, () => {
       [id, plan],
     );
   }
+
+  it("creates the first admin without SMTP, and does not record the invite as sent", async () => {
+    const pool = await db.getPool();
+    const [admins] = await pool.query<RowDataPacket[]>("SELECT id, role, password_hash FROM users WHERE username = ?", [process.env.ADMIN_USERNAME]);
+    assert.equal(admins.length, 1);
+    made.push(admins[0].id);
+    assert.equal(admins[0].role, "admin");
+    assert.equal(admins[0].password_hash, null);
+    const [sent] = await pool.query<RowDataPacket[]>("SELECT value FROM app_meta WHERE name = 'bootstrap_sent:admin'");
+    assert.notEqual(sent[0]?.value, admins[0].id);
+    const [links] = await pool.query<RowDataPacket[]>("SELECT id FROM email_tokens WHERE user_id = ?", [admins[0].id]);
+    assert.equal(links.length, 0, "a link nobody receives must not be made");
+  });
+
+  it("deletes a persona with its analytics, never the default or someone else's, and fills the free place", async () => {
+    const user = await makeUser("pro");
+    const stranger = await makeUser();
+    for (const label of ["One", "Two", "Three", "Four"]) await cards.createCard(user.id, label);
+    const [main, one, , , four] = await cards.listCards(user.id);
+    const pool = await db.getPool();
+    await pool.query("UPDATE cards SET status = 'inactive' WHERE id = ?", [four.id]);
+    await pool.query("INSERT INTO analytics_events (user_id, card_id, event_type, created_at) VALUES (?, ?, 'view', UTC_TIMESTAMP(3)), (?, ?, 'view', UTC_TIMESTAMP(3))", [user.id, one.id, user.id, main.id]);
+    assert.deepEqual(await cards.deleteCard(user.id, main.id), { ok: false, reason: "default" });
+    assert.deepEqual(await cards.deleteCard(stranger.id, one.id), { ok: false, reason: "missing" });
+    assert.deepEqual(await cards.deleteCard(user.id, one.id), { ok: true, name: "One" });
+    assert.deepEqual(await cards.deleteCard(user.id, one.id), { ok: false, reason: "missing" });
+    const left = await cards.listCards(user.id);
+    assert.deepEqual(left.map((card) => card.label), ["Card", "Two", "Three", "Four"]);
+    assert.ok(left.every((card) => card.status === "active"));
+    const [events] = await pool.query<RowDataPacket[]>("SELECT card_id FROM analytics_events WHERE user_id = ?", [user.id]);
+    assert.deepEqual(events.map((event) => event.card_id), [main.id]);
+  });
+
+  it("renames a persona and keeps its link", async () => {
+    const user = await makeUser("pro");
+    const created = await cards.createCard(user.id, "Speeker");
+    assert.ok(created.ok);
+    assert.equal(await cards.renameCard(created.card, "  Speaker  "), true);
+    assert.equal(await cards.renameCard(created.card, "   "), false);
+    const card = await cards.cardBySlug(user.id, "speeker");
+    assert.equal(card?.label, "Speaker");
+  });
+
+  it("counts a complimentary Free plan as none", async () => {
+    const user = await makeUser();
+    await (await db.getPool()).query("UPDATE subscriptions SET comp_plan = 'free' WHERE user_id = ?", [user.id]);
+    const plan = await cards.storedPlan(user.id);
+    assert.equal(plan.compPlan, null);
+    assert.equal(plan.plan, "free");
+  });
 
   it("counts concurrent first attempts without a deadlock", async () => {
     const { isLocked, rateLimit } = await import("../lib/rate-limit");

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { accountPlan, selectedCard } from "@/lib/cards";
+import { accountPlan, defaultCard, selectedCard } from "@/lib/cards";
 import { requestMeta } from "@/lib/http";
 import { planCatalog } from "@/lib/plan";
-import { avatarSrc, displayNameOf } from "@/lib/profile";
+import { avatarSrc, displayNameOf, toPublicCard } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -24,6 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         role: user.role,
         avatarUrl,
         plan: planCatalog()[plan.plan].name,
+        cardIsPublic: toPublicCard(user, card.isDefault ? card : await defaultCard(user)) !== null,
       }}
     >
       {children}

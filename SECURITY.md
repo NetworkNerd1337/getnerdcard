@@ -4,7 +4,7 @@ NerdCard handles personal contact details and account credentials. Report a vuln
 
 ## Supported versions
 
-NerdCard is in pre-release development (Phase 0 and 1, see [the charter](docs/PROJECT_CHARTER.md)). Only the code on `main` is supported, and it is what getnerdcard.com and app.getnerdcard.com deploy. Once numbered releases start, this file will list the supported line.
+NerdCard is live and has no numbered releases after 0.1.0 yet. Only the code on `main` is supported, and it is what getnerdcard.com and app.getnerdcard.com deploy. Once numbered releases start, this file will list the supported line.
 
 | Version | Supported |
 | --- | --- |

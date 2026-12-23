@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { CardView } from "@/components/card-view";
-import { recordEvent } from "@/lib/analytics";
+import { countVisit } from "@/lib/visits";
 import { logDbError } from "@/lib/db-error";
 import { isPrefetch, visitorHash } from "@/lib/http";
 import { resolvePublic } from "@/lib/public-card";
@@ -37,7 +37,7 @@ export default async function PublicCardPage({ params }: { params: Promise<{ use
     try {
       const secret = await getAuthSecret();
       const ip = (h.get("x-forwarded-for") || "").split(",")[0]?.trim() || "";
-      await recordEvent({
+      await countVisit({
         userId: resolved.user.id,
         cardId: resolved.card.id,
         type: "view",
@@ -50,7 +50,7 @@ export default async function PublicCardPage({ params }: { params: Promise<{ use
   }
   return (
     <main id="content" className="page-shell mx-auto w-full max-w-lg">
-      <CardView card={resolved.view} />
+      <CardView card={resolved.view} heading="h1" />
     </main>
   );
 }

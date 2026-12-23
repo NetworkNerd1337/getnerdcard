@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { LocalTime } from "@/components/local-time";
 import { SecurityPanel } from "@/components/security-panel";
 import { revokeSessionAction } from "@/lib/actions/auth";
+import { actionLabel, deviceLabel } from "@/lib/labels";
 import { getSession, listSessions } from "@/lib/session";
 import { auditEvents } from "@/lib/schema";
 import { getDb } from "@/lib/db";
@@ -22,7 +24,7 @@ export default async function SecurityPage() {
         <ul className="mt-3 space-y-3 text-sm">
           {active.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-nc-line pb-2">
-              <span>{item.userAgent || "Unknown device"} · {item.ip || "unknown IP"} · {item.id === session.session.id ? "This device" : item.lastSeenAt}</span>
+              <span className="min-w-0 break-words"><span title={item.userAgent || undefined}>{deviceLabel(item.userAgent)}</span> · {item.ip || "unknown IP"} · {item.id === session.session.id ? "This device" : <>last used <LocalTime value={item.lastSeenAt} /></>}</span>
               {item.id === session.session.id ? null : (
                 <form action={revokeSessionAction}>
                   <input type="hidden" name="session" value={item.id} />
@@ -37,10 +39,10 @@ export default async function SecurityPage() {
         <h2 className="font-semibold">Security log</h2>
         {events.length ? (
           <ul className="mt-3 space-y-2 text-sm text-nc-muted">
-            {events.map((event) => <li key={event.id}>{event.createdAt} · {event.action}</li>)}
+            {events.map((event) => <li key={event.id}><LocalTime value={event.createdAt} /> · {actionLabel(event.action)}{event.userAgent ? ` · ${deviceLabel(event.userAgent)}` : ""}</li>)}
           </ul>
         ) : <p className="mt-2 text-sm text-nc-muted">No security events yet.</p>}
-        <Link className="mt-3 inline-block text-sm text-nc-cyan" href="/dashboard/privacy">Privacy & data</Link>
+        <Link className="mt-3 inline-block py-1 text-sm text-nc-cyan" href="/dashboard/privacy">Privacy & data</Link>
       </section>
     </div>
   );

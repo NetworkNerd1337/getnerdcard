@@ -52,7 +52,7 @@ export async function statsFor(userId: string, cardId?: string): Promise<{
   saves: number;
   taps: number;
   week: { views: number; saves: number; taps: number };
-  recent: { type: string; target: string | null; createdAt: string }[];
+  recent: { type: string; target: string | null; createdAt: string; cardId: string | null }[];
 }> {
   const pool = (await getPool());
   const cardClause = cardId ? " AND card_id = ?" : "";
@@ -68,7 +68,7 @@ export async function statsFor(userId: string, cardId?: string): Promise<{
     params,
   );
   const [recent] = await pool.query<RowDataPacket[]>(
-    `SELECT event_type, target, created_at FROM analytics_events
+    `SELECT event_type, target, created_at, card_id FROM analytics_events
      WHERE user_id = ?${cardClause} ORDER BY created_at DESC LIMIT 8`,
     params,
   );
@@ -82,6 +82,7 @@ export async function statsFor(userId: string, cardId?: string): Promise<{
       type: String(row.event_type),
       target: row.target ? String(row.target) : null,
       createdAt: String(row.created_at),
+      cardId: row.card_id ? String(row.card_id) : null,
     })),
   };
 }

@@ -13,6 +13,8 @@ export type ShellUser = {
   role: string;
   avatarUrl: string;
   plan: string;
+  /** False when the default persona is hidden, so its page answers 404. */
+  cardIsPublic: boolean;
 };
 
 const items = [
@@ -141,7 +143,9 @@ export function DashboardShell({ user, children }: { user: ShellUser; children: 
         </Link>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ThemeToggle className="hidden sm:inline-flex" />
-          <Link className="btn btn-primary whitespace-nowrap px-3 sm:px-4" href={`/${user.username}`}>View card</Link>
+          {user.cardIsPublic
+            ? <Link className="btn btn-primary whitespace-nowrap px-3 sm:px-4" href={`/${user.username}`}>View card</Link>
+            : <Link className="btn btn-ghost whitespace-nowrap px-3 sm:px-4" href="/dashboard/profile">Card hidden</Link>}
         </div>
       </header>
       <div className="min-[960px]:grid min-[960px]:grid-cols-[16rem_minmax(0,1fr)]">
