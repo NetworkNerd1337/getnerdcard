@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
 import { countActiveAdmins, duplicateKey, findUserById, findUserByUsername, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
-import { cancelAllSubscriptions, updateCustomerEmail } from "@/lib/billing";
+import { cancelAllSubscriptions, stopPayments, updateCustomerEmail } from "@/lib/billing";
 import { personasToDelete } from "@/lib/card-policy";
 import { ensureDefaultCard, listCards, personaLabel, reconcileUserCards, saveAccountEdit, storedPlan } from "@/lib/cards";
 import { isRole, INVITE_HOURS } from "@/lib/constants";
@@ -13,12 +13,14 @@ import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
 import { trySendMail } from "@/lib/mail";
-import { withNotice } from "@/lib/notices";
+import { withNotice, type NoticeText } from "@/lib/notices";
 import { cardLimit, isPlanId } from "@/lib/plan";
 import { backupCodes, reservedUsernames, subscriptions, users } from "@/lib/schema";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { issueToken, resetLink } from "@/lib/tokens";
 import { usernameMessage, validateUsernameFormat } from "@/lib/username";
+
+const NOT_STOPPED: NoticeText = "Disabled, but Stripe did not confirm that the subscription was canceled. Press Cancel subscription to try again.";
 
 async function admin() {
   const blocked = await assertSameOrigin();
@@ -141,15 +143,16 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   if (role !== target.role || status !== target.status || email !== target.email) {
     await revokeAllSessions(id);
   }
+  const stopped = status === "disabled" && target.status !== "disabled" ? await stopPayments(id) : true;
   await audit({
     action: "admin_user_update",
     userId: id,
     actorId: gate.session.user.id,
     ip: meta.ip,
     userAgent: meta.userAgent,
-    metadata: { role, status, username: username.value, planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name) },
+    metadata: { role, status, username: username.value, planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name), ...(stopped ? {} : { subscriptionStillRunning: true }) },
   });
-  redirect(withNotice(`/admin/users/${id}`, "User saved"));
+  redirect(withNotice(`/admin/users/${id}`, stopped ? "User saved" : NOT_STOPPED));
 }
 
 async function loadTarget(id: string) {
@@ -164,15 +167,30 @@ export async function disableUserAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") || "");
   const { error, session, target } = await loadTarget(id);
   if (error || !session || !target) redirect(withNotice(`/admin/users/${id}`, "Could not update"));
-  const next = target.status === "active" ? "disabled" : "active";
+  // The button says which state it wants. Switching to the other one would undo a double click.
+  const next = formData.get("status") === "active" ? "active" : "disabled";
+  if (target.status === next) redirect(withNotice(`/admin/users/${id}`, "Status updated"));
   if (target.role === "admin" && target.status === "active" && next === "disabled" && (await countActiveAdmins(target.id)) < 1) {
     redirect(withNotice(`/admin/users/${id}`, "Keep one active admin"));
   }
   await (await getDb()).update(users).set({ status: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   if (next === "disabled") await revokeAllSessions(id);
+  // The account is disabled first. Stripe being down must not keep someone in who has to be out.
+  const stopped = next === "disabled" ? await stopPayments(id) : true;
   const meta = await requestMeta();
-  await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { status: next } });
-  redirect(withNotice(`/admin/users/${id}`, "Status updated"));
+  await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { status: next, ...(stopped ? {} : { subscriptionStillRunning: true }) } });
+  redirect(withNotice(`/admin/users/${id}`, stopped ? "Status updated" : NOT_STOPPED));
+}
+
+/** For a disabled account that still has a subscription, because Stripe did not answer or because it was disabled before this existed. */
+export async function stopPaymentsAction(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") || "");
+  const { error, session, target } = await loadTarget(id);
+  if (error || !session || !target || target.status !== "disabled") redirect(withNotice(`/admin/users/${id}`, "Could not update"));
+  if (!(await stopPayments(id))) redirect(withNotice(`/admin/users/${id}`, NOT_STOPPED));
+  const meta = await requestMeta();
+  await audit({ action: "admin_user_update", userId: id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { subscriptionCanceled: true } });
+  redirect(withNotice(`/admin/users/${id}`, "Subscription canceled"));
 }
 
 export async function forceResetAction(formData: FormData): Promise<void> {
@@ -264,7 +282,8 @@ export async function addReservedAction(_prev: ActionState, formData: FormData):
     name,
     reason: String(formData.get("reason") || "Reserved by an admin").slice(0, 255),
     isSystem: 0,
-  }).onDuplicateKeyUpdate({ set: { reason: String(formData.get("reason") || "Reserved by an admin").slice(0, 255) } });
+    // Reserving someone's earlier username also stops them from taking it back.
+  }).onDuplicateKeyUpdate({ set: { reason: String(formData.get("reason") || "Reserved by an admin").slice(0, 255), userId: null } });
   const meta = await requestMeta();
   await audit({ action: "admin_reserved_add", actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { name } });
   const inUse = Boolean(await findUserByUsername(name));

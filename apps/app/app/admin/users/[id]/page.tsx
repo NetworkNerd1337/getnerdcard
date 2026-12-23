@@ -7,11 +7,13 @@ import {
   forceResetAction,
   grantPlanAction,
   revokeUserSessionsAction,
+  stopPaymentsAction,
   updateUserAction,
   verifyUserAction,
 } from "@/lib/actions/admin";
 import { AdminEditForm } from "@/components/admin-edit-form";
 import { accountPlan, listCards, personaLabel } from "@/lib/cards";
+import { subscriptionRunning } from "@/lib/card-policy";
 import { planCatalog } from "@/lib/plan";
 
 export const metadata = { title: "Edit user" };
@@ -21,10 +23,18 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
   if (!user) notFound();
   const [plan, cards] = await Promise.all([accountPlan(user.id), listCards(user.id)]);
   const catalog = planCatalog();
+  const paying = subscriptionRunning(plan.status);
   return (
     <div className="space-y-4">
       <h1 className="font-display text-3xl font-semibold">{user.username}</h1>
       <p className="text-sm text-nc-muted">{catalog[plan.plan].name} plan · {plan.status === "none" ? "no Stripe subscription" : `Stripe: ${plan.status.replace(/_/g, " ")}`} · {cards.length} card{cards.length === 1 ? "" : "s"}{plan.compPlan ? ` · complimentary ${catalog[plan.compPlan].name}` : ""}</p>
+      {user.status !== "active" && paying ? (
+        <form action={stopPaymentsAction} className="panel space-y-3 p-4">
+          <input type="hidden" name="id" value={user.id} />
+          <p className="text-sm text-nc-danger">This account is disabled, but Stripe still has a subscription for it and may charge the person.</p>
+          <button className="btn btn-danger">Cancel subscription</button>
+        </form>
+      ) : null}
       <form action={grantPlanAction} className="panel flex flex-wrap items-end gap-2 p-4">
         <input type="hidden" name="id" value={user.id} />
         <label className="text-sm">Complimentary plan
@@ -39,6 +49,8 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
       </form>
       {user.bootstrapKind ? <p className="text-sm text-nc-orange">Bootstrap account: {user.bootstrapKind}{user.mfaRequired ? " · email MFA required" : ""}</p> : null}
       <AdminEditForm
+        // Fields keep their first value. Without a new form, Save would undo the change a button below just made.
+        key={user.updatedAt}
         user={{
           id: user.id,
           email: user.email,
@@ -64,8 +76,19 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
         action={updateUserAction}
         deleteAction={deleteUserAction}
       />
+      {user.status === "active" ? (
+        <details className="panel px-4 py-2">
+          <summary className="w-fit cursor-pointer py-1 text-sm text-nc-danger">Disable this user</summary>
+          <form action={disableUserAction} className="space-y-3 pb-2 pt-1">
+            <input type="hidden" name="id" value={user.id} />
+            <input type="hidden" name="status" value="disabled" />
+            <p className="text-sm">{user.username} is signed out and cannot sign in, and their cards answer “not found”.{paying ? " Their paid subscription is canceled in Stripe right away, without a refund. Enabling the account again does not bring it back." : ""}</p>
+            <button className="btn btn-danger">Disable {user.username}</button>
+          </form>
+        </details>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <form action={disableUserAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">{user.status === "active" ? "Disable" : "Enable"}</button></form>
+        {user.status === "active" ? null : <form action={disableUserAction}><input type="hidden" name="id" value={user.id} /><input type="hidden" name="status" value="active" /><button className="btn btn-ghost">Enable</button></form>}
         <form action={forceResetAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">Force password reset</button></form>
         <form action={clearMfaAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">Clear MFA</button></form>
         <form action={verifyUserAction}><input type="hidden" name="id" value={user.id} /><button className="btn btn-ghost">Mark email verified</button></form>

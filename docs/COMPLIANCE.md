@@ -18,7 +18,9 @@ Once a year, the operator (Ryan Huff / NetworkNerd1337) should complete the SAQ 
 ## Data retention and deletion
 
 - Account, card content, and analytics stay until the person deletes the account from Privacy & data, or asks `support@getnerdcard.com`.
-- Deleting the account cancels its Stripe subscription, then removes the user row. Cards, images, sessions, and the subscription row are removed with it (foreign keys cascade).
+- Deleting the account cancels its Stripe subscription, then removes the user row. Cards, images, sessions, earlier usernames, and the subscription row are removed with it (foreign keys cascade).
+- The security log (`audit_events`) keeps the IP address and browser of sign-ins and account changes, also after the account is deleted.
+- Deleting or disabling an account also voids its unpaid Stripe invoices, so an overdue payment is not tried again.
 - Stripe keeps its own payment records under Stripe’s policy. Canceling a subscription in the app does not delete the Stripe customer. Ask support if you also want the Stripe customer removed.
 - Pausing extra cards on a downgrade does not delete them.
 - Webhook event ids are kept so a repeated Stripe delivery is not applied twice. They do not contain card numbers.

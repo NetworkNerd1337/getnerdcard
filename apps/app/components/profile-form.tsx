@@ -37,7 +37,7 @@ export function ProfileForm({ user, cardId, action = updateProfileAction }: { us
       </div>
       <label className="block text-sm">Display name<input className="field mt-1" name="display_name" autoComplete="nickname" defaultValue={user.displayName} /></label>
       <label className="block text-sm">Username<input className="field mt-1" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby="username-hint" defaultValue={user.username} required /></label>
-      <p id="username-hint" className="-mt-1 text-sm text-nc-muted">Your public link ends in this name. If you change it, links, QR codes, and NFC tags that you already shared stop working.</p>
+      <p id="username-hint" className="-mt-1 text-sm text-nc-muted">Your public link ends in this name. If you change it, links, QR codes, and NFC tags that you already shared stop working. The old name stays reserved for you.</p>
       <label className="block text-sm">Pronouns<input className="field mt-1" name="pronouns" defaultValue={user.pronouns} /></label>
       <label className="block text-sm">Job title<input className="field mt-1" name="job_title" autoComplete="organization-title" defaultValue={user.jobTitle} /></label>
       <label className="block text-sm">Company<input className="field mt-1" name="company" autoComplete="organization" defaultValue={user.company} /></label>

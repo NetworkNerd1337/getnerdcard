@@ -52,8 +52,8 @@ Turn the portal on. Allow customers to update their payment method and cancel. P
 | --- | --- | --- |
 | Payment methods, Invoices | On | People change their card and pay an overdue invoice here |
 | Cancellations | On, at the end of the billing period | The terms promise access until then |
-| Pause subscriptions | Off is simpler | Stripe resumes and charges by itself when the pause ends. The app shows a pause and works with it, but the terms and the website do not mention one |
-| Switch plans | Off is simpler | Plans & billing does this. If it is on, the app still follows the change |
+| Pause subscriptions | Off | Stripe resumes and charges by itself when the pause ends, and the terms and the website do not mention a pause. The app still shows one that was made before |
+| Switch plans | Off | Plans & billing does this. If it is on, the app still follows the change |
 
 Test mode and live mode have separate portal settings. Check both.
 

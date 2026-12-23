@@ -1,5 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
-import { getDb } from "@/lib/db";
+import { FORMER_USERNAMES_MAX } from "@/lib/constants";
+import { getDb, type Database } from "@/lib/db";
 import { reservedUsernames, users, type UserRow } from "@/lib/schema";
 import { validateUsernameFormat } from "@/lib/username";
 
@@ -35,14 +36,46 @@ export async function usernameAvailable(name: string, exceptUserId?: string): Pr
   const format = validateUsernameFormat(name);
   if (!format.ok) return format;
   const [reserved] = await (await getDb())
-    .select({ name: reservedUsernames.name })
+    .select({ userId: reservedUsernames.userId })
     .from(reservedUsernames)
     .where(eq(reservedUsernames.name, format.value))
     .limit(1);
-  if (reserved) return { ok: false, reason: "reserved" };
+  // People can take back a name they had before.
+  if (reserved && !(exceptUserId && reserved.userId === exceptUserId)) return { ok: false, reason: "reserved" };
   const existing = await findUserByUsername(format.value);
   if (existing && existing.id !== exceptUserId) return { ok: false, reason: "taken" };
   return { ok: true, value: format.value };
+}
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** Names this person used before. Nobody else can take them. */
+export async function formerUsernames(userId: string): Promise<string[]> {
+  const rows = await (await getDb()).select({ name: reservedUsernames.name }).from(reservedUsernames).where(eq(reservedUsernames.userId, userId));
+  return rows.map((row) => row.name).sort();
+}
+
+/**
+ * Changes a username and reserves the old one in the same transaction, so links and QR codes that are
+ * already out never open a stranger's card. The person can take the name back. After an administrator's
+ * change they cannot, because the name itself may have been the problem.
+ */
+export async function swapUsername(tx: Tx, userId: string, next: string, by: "owner" | "admin"): Promise<"ok" | "limit"> {
+  const [row] = await tx.select({ username: users.username }).from(users).where(eq(users.id, userId)).for("update");
+  if (!row || row.username === next) return "ok";
+  await tx.delete(reservedUsernames).where(and(eq(reservedUsernames.name, next), eq(reservedUsernames.userId, userId)));
+  if (by === "owner") {
+    const held = await tx.select({ name: reservedUsernames.name }).from(reservedUsernames).where(eq(reservedUsernames.userId, userId));
+    if (held.length >= FORMER_USERNAMES_MAX) return "limit";
+  }
+  await tx.update(users).set({ username: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, userId));
+  await tx.insert(reservedUsernames).values({
+    name: row.username,
+    reason: by === "owner" ? "Earlier username" : "Username changed by an admin",
+    userId: by === "owner" ? userId : null,
+    // A name an administrator reserved while it was in use stays theirs to release.
+  }).onDuplicateKeyUpdate({ set: { name: sql`${reservedUsernames.name}` } });
+  return "ok";
 }
 
 /** Which unique key a failed write collided with, or null when the failure was something else. */

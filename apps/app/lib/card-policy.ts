@@ -147,12 +147,19 @@ export type BillingStore = SyncStore & {
   seen(id: string): Promise<boolean>;
   mark(id: string, type: string): Promise<void>;
   findUser(input: { userId: string | null; customerId: string | null; subscriptionId: string | null }): Promise<string | null>;
+  /** Runs once the plan is saved. When it throws, the event counts as not handled, and Stripe sends it again. */
+  afterSync?(userId: string): Promise<void>;
 };
 
 export type PriceLookup = (priceId: string) => "pro" | "ultra" | null;
 
 export function subscriptionEnded(status: string): boolean {
   return status === "canceled" || status === "incomplete_expired";
+}
+
+/** True for a stored status behind which Stripe still has a subscription, paid or not. */
+export function subscriptionRunning(status: string): boolean {
+  return status !== "none" && !subscriptionEnded(status);
 }
 
 export function snapshotPlan(snapshot: SubscriptionSnapshot, lookup: PriceLookup): PlanId {
@@ -234,7 +241,10 @@ const BILLING_EVENTS = new Set([
 export async function handleBillingEvent(event: BillingEvent, store: BillingStore, lookup: PriceLookup): Promise<"duplicate" | "ignored" | "ok"> {
   if (await store.seen(event.id)) return "duplicate";
   const userId = BILLING_EVENTS.has(event.type) ? await store.findUser(event) : null;
-  if (userId) await syncSubscription(userId, store, lookup, event.customerId);
+  if (userId) {
+    await syncSubscription(userId, store, lookup, event.customerId);
+    await store.afterSync?.(userId);
+  }
   await store.mark(event.id, event.type);
   return userId ? "ok" : "ignored";
 }

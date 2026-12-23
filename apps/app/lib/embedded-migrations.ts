@@ -12,4 +12,8 @@ export const EMBEDDED_MIGRATIONS: { id: string; sql: string }[] = [
     id: "0003_plan_override",
     sql: "ALTER TABLE users\n  ADD COLUMN plan_override VARCHAR(16) NULL;\n",
   },
+  {
+    id: "0004_former_usernames",
+    sql: "ALTER TABLE reserved_usernames\n  ADD COLUMN user_id CHAR(36) NULL,\n  ADD KEY reserved_usernames_user (user_id),\n  ADD CONSTRAINT reserved_usernames_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE;\n",
+  },
 ];

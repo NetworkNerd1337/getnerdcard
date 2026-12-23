@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
-import { duplicateKey, usernameAvailable } from "@/lib/accounts";
+import { duplicateKey, swapUsername, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { accentOf, VERIFY_HOURS } from "@/lib/constants";
 import { updateCustomerEmail } from "@/lib/billing";
@@ -99,11 +99,17 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
   const accent = String(formData.get("accent") || "cyan");
   // The username can fail on a name someone took a moment ago, so it is saved before the card.
   try {
-    await (await getDb()).update(users).set({
-      username: username.value,
-      preferencesJson: { productEmail: formData.get("product_email") === "on" },
-      updatedAt: sql`UTC_TIMESTAMP(3)`,
-    }).where(eq(users.id, user.id));
+    const renamed = await (await getDb()).transaction(async (tx) => {
+      const result = await swapUsername(tx, user.id, username.value, "owner");
+      if (result === "ok") {
+        await tx.update(users).set({
+          preferencesJson: { productEmail: formData.get("product_email") === "on" },
+          updatedAt: sql`UTC_TIMESTAMP(3)`,
+        }).where(eq(users.id, user.id));
+      }
+      return result;
+    });
+    if (renamed === "limit") return { error: usernameMessage("limit") };
   } catch (error) {
     if (duplicateKey(error) === "username") return { error: usernameMessage("taken") };
     throw error;
