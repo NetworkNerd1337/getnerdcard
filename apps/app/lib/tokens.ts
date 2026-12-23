@@ -48,7 +48,9 @@ export async function consumeToken(raw: string, purpose: string): Promise<{ user
     )
     .limit(1);
   if (!row) return null;
-  await db.update(emailTokens).set({ usedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(emailTokens.id, row.id));
+  // The update decides who used the link. Two requests can both read it as unused.
+  const [claim] = await db.update(emailTokens).set({ usedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(emailTokens.id, row.id), isNull(emailTokens.usedAt)));
+  if (claim.affectedRows !== 1) return null;
   return { userId: row.userId, payload: row.payload };
 }
 

@@ -3,7 +3,8 @@ import { contentSecurityPolicy } from "@/lib/csp";
 
 export function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  // Sign-in returns people here, so links such as an email confirmation must keep their query.
+  requestHeaders.set("x-pathname", `${request.nextUrl.pathname}${request.nextUrl.search}`);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   const host = request.headers.get("host") ?? "";
   const local = host.startsWith("localhost") || host.startsWith("127.0.0.1");

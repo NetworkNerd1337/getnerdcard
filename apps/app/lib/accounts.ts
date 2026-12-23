@@ -42,13 +42,17 @@ export async function usernameAvailable(name: string, exceptUserId?: string): Pr
   return { ok: true, value: format.value };
 }
 
-export function isDup(error: unknown): boolean {
+/** Which unique key a failed write collided with, or null when the failure was something else. */
+export function duplicateKey(error: unknown): "email" | "username" | "other" | null {
   const seen = new Set<unknown>();
   let current: unknown = error;
   while (current && typeof current === "object" && !seen.has(current)) {
     seen.add(current);
-    if ("errno" in current && (current as { errno?: number }).errno === 1062) return true;
+    if ("errno" in current && (current as { errno?: number }).errno === 1062) {
+      const key = /for key '([^']+)'/.exec(String((current as { sqlMessage?: unknown }).sqlMessage ?? ""))?.[1] ?? "";
+      return key.endsWith("users_email") ? "email" : key.endsWith("users_username") ? "username" : "other";
+    }
     current = "cause" in current ? (current as { cause?: unknown }).cause : undefined;
   }
-  return false;
+  return null;
 }

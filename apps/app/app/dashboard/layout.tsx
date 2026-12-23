@@ -3,7 +3,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { accountPlan, selectedCard } from "@/lib/cards";
 import { requestMeta } from "@/lib/http";
 import { planCatalog } from "@/lib/plan";
-import { displayNameOf } from "@/lib/profile";
+import { avatarSrc, displayNameOf } from "@/lib/profile";
 import { getSession } from "@/lib/session";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -15,7 +15,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = session.user;
   const card = await selectedCard(user);
   const plan = await accountPlan(user.id);
-  const avatarUrl = card.avatarUpdatedAt ? `/api/avatar/${user.username}/${card.slug}` : "/brand/nc-monogram.webp";
+  const avatarUrl = avatarSrc(user.username, card.slug, card.avatarUpdatedAt);
   return (
     <DashboardShell
       user={{

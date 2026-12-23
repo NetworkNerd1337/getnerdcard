@@ -81,3 +81,11 @@ npm ci
 npm run dev:app   # http://127.0.0.1:3001
 npm run dev:web   # http://127.0.0.1:3000
 ```
+
+The tests in `apps/app/tests/db.test.ts` need a real database and are skipped without one. Give them an empty database with `test` in its name. They create the tables themselves.
+
+```bash
+docker compose exec db mariadb -uroot -pnerdcard -e "CREATE DATABASE IF NOT EXISTS nerdcard_test"
+cd apps/app
+TEST_DATABASE_URL=mysql://root:nerdcard@127.0.0.1:3306/nerdcard_test node --import tsx --test tests/db.test.ts
+```

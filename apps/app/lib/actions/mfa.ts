@@ -11,6 +11,7 @@ import { assertSameOrigin, requestMeta } from "@/lib/http";
 import { notify } from "@/lib/notify";
 import { verifyPassword } from "@/lib/password";
 import { backupCodes, users } from "@/lib/schema";
+import { checkSecondFactor } from "@/lib/second-factor";
 import { getDataKey } from "@/lib/secrets";
 import { getSession, revokeAllSessions } from "@/lib/session";
 import { createTotp, generateBackupCodes, hashBackupCode, totpStep } from "@/lib/totp";
@@ -30,9 +31,8 @@ export async function enableEmailMfaAction(_prev: ActionState, formData: FormDat
   if (user.mfaRequired) return { error: "Email codes are required on this account." };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
   if (user.mfaMethod === "totp") {
-    const dataKey = await getDataKey();
-    const step = user.totpSecretEnc ? totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey)) : null;
-    if (step === null) return { error: "Enter a current authenticator code to switch." };
+    const refused = await checkSecondFactor(user, String(formData.get("code") || ""));
+    if (refused) return { error: refused };
   }
   await (await getDb()).update(users).set({
     mfaMethod: "email",
@@ -51,16 +51,20 @@ export async function enableEmailMfaAction(_prev: ActionState, formData: FormDat
 export async function startTotpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const check = await gate();
   if (check.error || !check.session) return { error: check.error || "Sign in required." };
-  if (check.session.user.mfaRequired) return { error: "This account uses email codes." };
-  if (!(await verifyPassword(String(formData.get("current") || ""), check.session.user.passwordHash))) {
-    return { error: "Current password is incorrect." };
+  const user = check.session.user;
+  if (user.mfaRequired) return { error: "This account uses email codes." };
+  if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
+  // Replacing an authenticator takes the same proof as turning it off.
+  if (user.mfaMethod === "totp") {
+    const refused = await checkSecondFactor(user, String(formData.get("code") || ""));
+    if (refused) return { error: refused };
   }
-  const created = createTotp(check.session.user.email);
+  const created = createTotp(user.email);
   const dataKey = await getDataKey();
   await (await getDb()).update(users).set({
     totpPendingEnc: encryptString(created.base32, dataKey),
     updatedAt: sql`UTC_TIMESTAMP(3)`,
-  }).where(eq(users.id, check.session.user.id));
+  }).where(eq(users.id, user.id));
   const qr = await QRCode.toDataURL(created.uri, { margin: 1, width: 280 });
   return { totp: { secret: created.base32, qr } };
 }
@@ -104,9 +108,8 @@ export async function disableMfaAction(_prev: ActionState, formData: FormData): 
   if (user.mfaRequired) return { error: "Email codes are required on this account." };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
   if (user.mfaMethod === "totp") {
-    const dataKey = await getDataKey();
-    const step = user.totpSecretEnc ? totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey)) : null;
-    if (step === null) return { error: "Enter a current authenticator code." };
+    const refused = await checkSecondFactor(user, String(formData.get("code") || ""));
+    if (refused) return { error: refused };
   }
   await (await getDb()).update(users).set({
     mfaMethod: null,
@@ -129,9 +132,8 @@ export async function regenerateBackupCodesAction(_prev: ActionState, formData: 
   const user = check.session.user;
   if (user.mfaMethod !== "totp" || !user.totpSecretEnc) return { error: "Backup codes belong to authenticator setup." };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
-  const dataKey = await getDataKey();
-  const step = totpStep(String(formData.get("code") || ""), decryptString(user.totpSecretEnc, dataKey));
-  if (step === null) return { error: "Enter a current authenticator code." };
+  const refused = await checkSecondFactor(user, String(formData.get("code") || ""));
+  if (refused) return { error: refused };
   const codes = generateBackupCodes();
   const db = (await getDb());
   await db.delete(backupCodes).where(eq(backupCodes.userId, user.id));

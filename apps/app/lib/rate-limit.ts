@@ -30,9 +30,29 @@ export async function isLocked(key: string): Promise<boolean> {
   return ms(rows[0]?.locked_until ?? null) > Date.now();
 }
 
+/**
+ * Counts one attempt. The row is created before the transaction, so concurrent first attempts wait on
+ * one row lock instead of deadlocking on the gap. A deadlock that still happens is retried.
+ */
 export async function rateLimit(key: string, kind: RateKind): Promise<{ ok: true } | { ok: false; message: string }> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await countAttempt(key, kind);
+    } catch (error) {
+      if (attempt >= 4 || !isDeadlock(error)) throw error;
+    }
+  }
+}
+
+function isDeadlock(error: unknown): boolean {
+  const code = error && typeof error === "object" && "code" in error ? error.code : "";
+  return code === "ER_LOCK_DEADLOCK" || code === "ER_LOCK_WAIT_TIMEOUT";
+}
+
+async function countAttempt(key: string, kind: RateKind): Promise<{ ok: true } | { ok: false; message: string }> {
   const rule = RULES[kind];
   const pool = (await getPool());
+  await pool.query("INSERT IGNORE INTO rate_limits (bucket_key, hits, window_start) VALUES (?, 0, UTC_TIMESTAMP(3))", [key]);
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

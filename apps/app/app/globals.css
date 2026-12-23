@@ -100,10 +100,24 @@ textarea.field { min-height: 6rem; }
   }
   /* --danger is a light rose in the dark theme, so white text on it fails contrast. */
   .btn-danger { background: #be123c; color: #fff; }
+  /* --accent comes from the persona. The card stays dark in both themes, so these are fixed mixes. */
   .card-face .btn-ghost {
     color: #e7f2fb;
-    border-color: rgba(165, 243, 252, 0.45);
+    border-color: color-mix(in srgb, var(--accent, #22d3ee) 60%, transparent);
   }
+  .card-face .btn-primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #22d3ee) 70%, #fff), var(--accent, #22d3ee));
+    color: #042033;
+    box-shadow: 0 0 24px color-mix(in srgb, var(--accent, #22d3ee) 35%, transparent);
+  }
+  .card-hero {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #22d3ee) 24%, transparent), transparent 60%);
+  }
+  .card-photo {
+    border-color: color-mix(in srgb, var(--accent, #22d3ee) 45%, transparent);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--accent, #22d3ee) 35%, transparent);
+  }
+  .card-accent { color: color-mix(in srgb, var(--accent, #22d3ee) 60%, #fff); }
 }
 
 .page-title {

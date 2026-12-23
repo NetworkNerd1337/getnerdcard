@@ -6,6 +6,7 @@ import { randomToken, tokenHash } from "@/lib/crypto";
 import { dbConfigFromEnv } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { EMBEDDED_MIGRATIONS } from "@/lib/embedded-migrations";
+import { SMTP_TIMEOUTS } from "@/lib/mail";
 import { loadSecret } from "@/lib/secrets";
 import { validateUsernameFormat } from "@/lib/username";
 
@@ -91,6 +92,19 @@ function validUsername(value: string | undefined): string | null {
   return checked.ok ? checked.value : null;
 }
 
+/** Sends the invite, or leaves it for the next start. A mail outage must not keep the whole app down. */
+async function inviteOnce(conn: mysql.Connection, secret: string, userId: string, email: string, username: string, kind: BootstrapKind): Promise<void> {
+  try {
+    await sendInvite(conn, secret, userId, email, username, kind);
+  } catch (error) {
+    const reason = error && typeof error === "object" && "code" in error && error.code ? String(error.code) : "unknown";
+    console.error(JSON.stringify({ level: "error", message: `${kind} bootstrap email failed`, reason }));
+    return;
+  }
+  await metaSet(conn, `bootstrap_sent:${kind}`, userId);
+  logBootstrap(kind, "sent");
+}
+
 function logBootstrap(kind: BootstrapKind, event: "invalid" | "conflict" | "taken" | "sent"): void {
   const message =
     kind === "assistant"
@@ -114,7 +128,7 @@ function logBootstrap(kind: BootstrapKind, event: "invalid" | "conflict" | "take
 async function sendMail(message: { to: string; subject: string; text: string }): Promise<void> {
   const from = process.env.MAIL_FROM || "NerdCard <noreply@getnerdcard.com>";
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-    if (process.env.NODE_ENV === "production") throw startupFailure("smtp-not-configured");
+    if (process.env.NODE_ENV === "production") throw Object.assign(new Error("SMTP is not configured"), { code: "smtp-not-configured" });
     console.log(JSON.stringify({ level: "info", message: "email not sent; SMTP is not configured" }));
     return;
   }
@@ -123,6 +137,7 @@ async function sendMail(message: { to: string; subject: string; text: string }):
     port: Number(process.env.SMTP_PORT || 465),
     secure: (process.env.SMTP_SECURE ?? "true") !== "false",
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+    ...SMTP_TIMEOUTS,
   });
   await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text });
 }
@@ -203,13 +218,9 @@ async function bootstrapAccount(
     return;
   }
   const existing = emailRow || nameRow;
-  const sentKey = `bootstrap_sent:${spec.kind}`;
-  const sentFor = await metaGet(conn, sentKey);
   if (existing) {
-    if (!existing.password_hash && sentFor !== existing.id) {
-      await sendInvite(conn, secret, existing.id, email, username, spec.kind);
-      await metaSet(conn, sentKey, existing.id);
-    }
+    const sentFor = await metaGet(conn, `bootstrap_sent:${spec.kind}`);
+    if (!existing.password_hash && sentFor !== existing.id) await inviteOnce(conn, secret, existing.id, email, username, spec.kind);
     return;
   }
   const id = crypto.randomUUID();
@@ -225,9 +236,7 @@ async function bootstrapAccount(
      VALUES (?, ?, 'bootstrap_account', ?, UTC_TIMESTAMP(3))`,
     [id, id, JSON.stringify({ bootstrap: true, kind: spec.kind, username, role: spec.role, mfa: spec.mfaMethod || "none" })],
   );
-  await sendInvite(conn, secret, id, email, username, spec.kind);
-  await metaSet(conn, sentKey, id);
-  logBootstrap(spec.kind, "sent");
+  await inviteOnce(conn, secret, id, email, username, spec.kind);
 }
 
 async function runStartupLocked(): Promise<void> {

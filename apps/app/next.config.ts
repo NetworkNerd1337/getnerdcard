@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   poweredByHeader: false,
   experimental: {
+    // Stops `next dev` from writing an AGENTS.md into the app folder.
+    agentUpgrade: false,
     serverActions: {
       bodySizeLimit: "3mb",
     },

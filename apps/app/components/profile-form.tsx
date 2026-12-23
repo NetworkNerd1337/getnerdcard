@@ -2,12 +2,21 @@
 
 import { useActionState } from "react";
 import { ACCENTS } from "@/lib/constants";
+import { keepFields } from "@/lib/keep-fields";
 import { SOCIALS } from "@/lib/socials";
 import { visibilityOf } from "@/lib/profile";
-import type { UserRow } from "@/lib/schema";
+import type { CardRow, UserRow } from "@/lib/schema";
 import { updateProfileAction } from "@/lib/actions/profile";
 
-export function ProfileForm({ user, action = updateProfileAction }: { user: UserRow; action?: typeof updateProfileAction }) {
+/** Named fields only. A whole user row would send the password hash and authenticator secret to the browser. */
+export type ProfileValues = Pick<UserRow, "username" | "preferencesJson"> &
+  Pick<
+    CardRow,
+    | "firstName" | "lastName" | "displayName" | "pronouns" | "jobTitle" | "company" | "bio" | "location" | "addressJson"
+    | "phonesJson" | "websitesJson" | "socialsJson" | "visibilityJson" | "cardThemeJson" | "publicProfile"
+  >;
+
+export function ProfileForm({ user, cardId, action = updateProfileAction }: { user: ProfileValues; cardId?: string; action?: typeof updateProfileAction }) {
   const [state, formAction, pending] = useActionState(action, { error: "" });
   const vis = visibilityOf(user.visibilityJson);
   const phones = user.phonesJson ?? [];
@@ -20,7 +29,8 @@ export function ProfileForm({ user, action = updateProfileAction }: { user: User
     </label>
   );
   return (
-    <form action={formAction} className="panel grid gap-3 p-5">
+    <form action={formAction} onSubmit={keepFields(formAction)} className="panel grid gap-3 p-5">
+      <input type="hidden" name="card" value={cardId ?? ""} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">First name<input className="field mt-1" name="first_name" autoComplete="given-name" defaultValue={user.firstName} /></label>
         <label className="block text-sm">Last name<input className="field mt-1" name="last_name" autoComplete="family-name" defaultValue={user.lastName} /></label>

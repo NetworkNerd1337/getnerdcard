@@ -10,21 +10,20 @@ import { appUrl } from "@/lib/time";
 
 export const metadata = { title: "My cards" };
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+export default async function DashboardPage() {
   const session = await getSession();
   if (!session) return null;
-  const notice = (await searchParams).notice;
   const user = session.user;
   const [rows, current, plan] = await Promise.all([listCards(user.id), selectedCard(user), accountPlan(user.id)]);
   const stats = await statsFor(user.id, current.id);
   const preview = toPublicCard(user, current, true);
+  const live = toPublicCard(user, current) !== null;
   const score = completeness(current, user.email, user.username);
   const atLimit = rows.length >= plan.limit;
   const catalog = planCatalog();
   return (
     <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
       <section className="space-y-4">
-        {notice ? <p className="panel p-4 text-sm" role="status">{notice}</p> : null}
         <div className="panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -81,7 +80,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <p className="mt-2 text-sm text-nc-muted">{score}% · <Link className="text-nc-cyan" href="/dashboard/profile">Finish this persona</Link></p>
         </article>
       </section>
-      <section>{preview ? <CardView card={preview} /> : <p>This persona is not public yet.</p>}</section>
+      <section className="space-y-3">
+        {live ? null : <p className="panel p-4 text-sm">Only you can see this persona. {current.status === "inactive" ? "It is paused until you upgrade or set it as the default." : "Turn on Public profile in Profile settings to share it."}</p>}
+        {preview ? <CardView card={preview} live={live} /> : null}
+      </section>
     </div>
   );
 }

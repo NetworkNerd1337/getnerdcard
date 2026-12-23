@@ -2,24 +2,27 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { after } from "next/server";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
-import { findUserByEmail, isDup, usernameAvailable } from "@/lib/accounts";
+import { duplicateKey, findUserByEmail, findUserById, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
-import { MFA_COOKIE, MFA_MINUTES, VERIFY_HOURS, RESET_HOURS } from "@/lib/constants";
+import { MFA_COOKIE, MFA_MAX_ATTEMPTS, MFA_MINUTES, VERIFY_HOURS, RESET_HOURS } from "@/lib/constants";
 import { randomNumericCode, randomToken, sha256Hex, timingSafeEqualHex, tokenHash } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { normalizeEmail } from "@/lib/email-address";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
-import { sendMail } from "@/lib/mail";
+import { TERMS_VERSION } from "@/lib/legal";
+import { trySendMail } from "@/lib/mail";
 import { notify, signInNotice } from "@/lib/notify";
 import { assessPassword } from "@/lib/password-policy";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { clearRateLimit, isLocked, rateLimit } from "@/lib/rate-limit";
 import { loginChallenges, users } from "@/lib/schema";
+import { mfaKey, spendBackupCode, spendTotp } from "@/lib/second-factor";
 import { getAuthSecret } from "@/lib/secrets";
-import { clearSessionCookie, createSession, getSession, revokeSession } from "@/lib/session";
-import { safeNext } from "@/lib/time";
+import { clearSessionCookie, createSession, getSession, revokeAllSessions, revokeOwnSession, revokeSession } from "@/lib/session";
+import { appUrl, safeNext } from "@/lib/time";
 import { consumeToken, issueToken, resetLink, verifyLink } from "@/lib/tokens";
 import { usernameMessage } from "@/lib/username";
 
@@ -28,9 +31,19 @@ async function finishLogin(userId: string, meta: { ip: string; userAgent: string
   const [dbUser] = await (await getDb()).select().from(users).where(eq(users.id, userId)).limit(1);
   if (dbUser) {
     await audit({ action: "login_success", userId, ip: meta.ip, userAgent: meta.userAgent });
-    await notify(dbUser, "New sign-in to NerdCard", signInNotice(meta));
+    after(() => notify(dbUser, "New sign-in to NerdCard", signInNotice(meta)));
   }
   redirect(safeNext(next));
+}
+
+const CODE_NOT_SENT = "We could not send your sign-in code. Try again in a few minutes.";
+
+function sendCode(to: string, code: string): Promise<boolean> {
+  return trySendMail("sign-in-code", {
+    to,
+    subject: "Your NerdCard sign-in code",
+    text: `Your sign-in code is ${code}. It expires in ${MFA_MINUTES} minutes.`,
+  });
 }
 
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -43,16 +56,18 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   const meta = await requestMeta();
   const emailKey = `login:email:${sha256Hex(email)}`;
   const ipKey = `login:ip:${meta.ip || "unknown"}`;
-  if ((await isLocked(emailKey)) || (await isLocked(ipKey))) return { error: "Too many attempts. Try again later." };
+  // The attempt is counted before the password is checked. Counting afterwards let a burst of
+  // parallel guesses all pass the lock. A correct password clears the count.
+  if ((await isLocked(ipKey)) || !(await rateLimit(emailKey, "login")).ok) return { error: "Too many attempts. Try again later." };
 
   const user = await findUserByEmail(email);
   const valid = await verifyPassword(password, user?.passwordHash ?? null);
   if (!user || !valid) {
-    await rateLimit(emailKey, "login");
     await rateLimit(ipKey, "login");
     await audit({ action: "login_failure", userId: user?.id, ip: meta.ip, userAgent: meta.userAgent });
     return { error: "Email or password is incorrect." };
   }
+  await clearRateLimit(emailKey);
   if (user.status !== "active") {
     await audit({ action: "login_failure", userId: user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { reason: "disabled" } });
     return { error: "Email or password is incorrect." };
@@ -60,7 +75,6 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   if (!user.emailVerifiedAt) {
     return { error: "Confirm your email before signing in.", unverified: true };
   }
-  await clearRateLimit(emailKey);
 
   const method = user.mfaMethod === "totp" || user.mfaMethod === "email" ? user.mfaMethod : user.mfaRequired ? "email" : null;
   if (user.mfaRequired && user.mfaMethod !== "email") {
@@ -70,17 +84,15 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
     await finishLogin(user.id, meta, next);
   }
 
+  // A new sign-in starts a new challenge, so the limit has to follow the account.
+  if (await isLocked(mfaKey(user.id))) return { error: "Too many attempts. Try again later." };
   const raw = randomToken();
   const secret = await getAuthSecret();
   let codeHash: string | null = null;
   if (method === "email" || user.mfaRequired) {
     const code = randomNumericCode(6);
     codeHash = tokenHash(secret, code);
-    await sendMail({
-      to: user.email,
-      subject: "Your NerdCard sign-in code",
-      text: `Your sign-in code is ${code}. It expires in ${MFA_MINUTES} minutes.`,
-    });
+    if (!(await sendCode(user.email, code))) return { error: CODE_NOT_SENT };
   }
   const db = (await getDb());
   await db.delete(loginChallenges).where(eq(loginChallenges.userId, user.id));
@@ -104,6 +116,10 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   redirect(`/login?next=${encodeURIComponent(next)}`);
 }
 
+function clearMfaCookie(jar: Awaited<ReturnType<typeof cookies>>): void {
+  jar.set(MFA_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
+}
+
 export async function mfaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const blocked = await assertSameOrigin();
   if (blocked) return { error: blocked };
@@ -122,42 +138,34 @@ export async function mfaAction(_prev: ActionState, formData: FormData): Promise
     .where(and(eq(loginChallenges.tokenHash, tokenHash(secret, raw)), sql`${loginChallenges.expiresAt} > UTC_TIMESTAMP(3)`))
     .limit(1);
   if (!row) return { error: "That sign-in challenge expired. Start again." };
+  if (await isLocked(mfaKey(row.user.id))) return { error: "Too many attempts. Try again later." };
+  // Counted before the code is checked, so parallel guesses cannot share one attempt.
+  const [claim] = await db
+    .update(loginChallenges)
+    .set({ attempts: sql`${loginChallenges.attempts} + 1` })
+    .where(and(eq(loginChallenges.id, row.challenge.id), lt(loginChallenges.attempts, MFA_MAX_ATTEMPTS)));
+  if (claim.affectedRows !== 1) {
+    await db.delete(loginChallenges).where(eq(loginChallenges.id, row.challenge.id));
+    clearMfaCookie(jar);
+    return { error: "Too many incorrect codes. Sign in again." };
+  }
   const code = String(formData.get("code") || "");
   const backup = String(formData.get("backup") || "");
   let passed = false;
   if (row.user.mfaMethod === "totp" && !row.user.mfaRequired) {
-    const { decryptString } = await import("@/lib/crypto");
-    const { totpStep, hashBackupCode } = await import("@/lib/totp");
-    const { backupCodes } = await import("@/lib/schema");
-    const dataKey = await (await import("@/lib/secrets")).getDataKey();
-    if (backup.trim()) {
-      const [match] = await db
-        .select()
-        .from(backupCodes)
-        .where(and(eq(backupCodes.userId, row.user.id), eq(backupCodes.codeHash, hashBackupCode(backup)), isNull(backupCodes.usedAt)))
-        .limit(1);
-      if (match) {
-        await db.update(backupCodes).set({ usedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(backupCodes.id, match.id));
-        passed = true;
-      }
-    } else if (row.user.totpSecretEnc) {
-      const step = totpStep(code, decryptString(row.user.totpSecretEnc, dataKey));
-      if (step !== null && (row.user.totpLastStep === null || step > row.user.totpLastStep)) {
-        await db.update(users).set({ totpLastStep: step }).where(eq(users.id, row.user.id));
-        passed = true;
-      }
-    }
+    passed = backup.trim() ? await spendBackupCode(row.user.id, backup) : await spendTotp(row.user, code);
   } else if (row.challenge.codeHash && timingSafeEqualHex(row.challenge.codeHash, tokenHash(secret, code.replace(/\s/g, "")))) {
     passed = true;
   }
   if (!passed) {
-    await db.update(loginChallenges).set({ attempts: sql`${loginChallenges.attempts} + 1` }).where(eq(loginChallenges.id, row.challenge.id));
+    await rateLimit(mfaKey(row.user.id), "mfa");
     await rateLimit(ipKey, "mfa");
     await audit({ action: "mfa_failure", userId: row.user.id, ip: meta.ip, userAgent: meta.userAgent });
     return { error: "That code is incorrect." };
   }
   await db.delete(loginChallenges).where(eq(loginChallenges.id, row.challenge.id));
-  jar.set(MFA_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
+  await clearRateLimit(mfaKey(row.user.id));
+  clearMfaCookie(jar);
   await audit({ action: "mfa_success", userId: row.user.id, ip: meta.ip, userAgent: meta.userAgent });
   const next = safeNext(String(formData.get("next") || ""));
   await finishLogin(row.user.id, meta, next);
@@ -179,19 +187,15 @@ export async function resendMfaAction(): Promise<ActionState> {
     .select({ challenge: loginChallenges, user: users })
     .from(loginChallenges)
     .innerJoin(users, eq(users.id, loginChallenges.userId))
-    .where(eq(loginChallenges.tokenHash, tokenHash(secret, raw)))
+    .where(and(eq(loginChallenges.tokenHash, tokenHash(secret, raw)), sql`${loginChallenges.expiresAt} > UTC_TIMESTAMP(3)`))
     .limit(1);
-  if (!row || row.user.mfaMethod === "totp") return { error: "Start the sign-in again." };
+  if (!row || !row.challenge.codeHash) return { error: "Start the sign-in again." };
   const code = randomNumericCode(6);
   await db.update(loginChallenges).set({
     codeHash: tokenHash(secret, code),
     expiresAt: sql`UTC_TIMESTAMP(3) + INTERVAL ${sql.raw(String(MFA_MINUTES))} MINUTE`,
   }).where(eq(loginChallenges.id, row.challenge.id));
-  await sendMail({
-    to: row.user.email,
-    subject: "Your NerdCard sign-in code",
-    text: `Your sign-in code is ${code}. It expires in ${MFA_MINUTES} minutes.`,
-  });
+  if (!(await sendCode(row.user.email, code))) return { error: CODE_NOT_SENT };
   return { ok: "A new code is on its way." };
 }
 
@@ -206,68 +210,71 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   const meta = await requestMeta();
   const limited = await rateLimit(`register:ip:${meta.ip || "unknown"}`, "register");
   if (!limited.ok) return { error: limited.message };
+  // Every check below runs whether or not the address has an account. An error that only a new
+  // address could trigger would tell a stranger which addresses are registered.
   const existing = await findUserByEmail(email);
-  if (existing) {
-    if (existing.emailVerifiedAt) {
-      await sendMail({
-        to: email,
-        subject: "NerdCard account",
-        text: `An account already uses this email. Sign in at ${safeOrigin()}/login or reset the password.`,
-      });
-    } else {
-      const raw = await issueToken({ userId: existing.id, purpose: "email_verify", hours: VERIFY_HOURS });
-      await sendMail({
-        to: email,
-        subject: "Confirm your NerdCard email",
-        text: `Confirm your email:\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
-      });
-    }
-    return { ok: "Check your email for a confirmation link." };
-  }
-  const username = await usernameAvailable(String(formData.get("username") || ""));
+  const pending = existing && !existing.emailVerifiedAt ? existing : null;
+  const username = await usernameAvailable(String(formData.get("username") || ""), pending?.id);
   const assessment = assessPassword(password, { username: username.ok ? username.value : String(formData.get("username") || ""), email });
   if (!assessment.ok) return { error: assessment.reasons[0] };
   if (password !== confirm) return { error: "Those passwords don't match." };
   if (!username.ok) return { error: usernameMessage(username.reason) };
-  try {
-    const id = crypto.randomUUID();
-    if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
-    const { TERMS_VERSION } = await import("@/lib/legal");
-    await (await getDb()).insert(users).values({
-      id,
-      email,
-      username: username.value,
-      passwordHash: await hashPassword(password),
-      role: "user",
-      status: "active",
-      displayName: "",
-      publicProfile: true,
-      mfaRequired: false,
-      termsAcceptedAt: sql`UTC_TIMESTAMP(3)`,
-      termsVersion: TERMS_VERSION,
-      createdAt: sql`UTC_TIMESTAMP(3)`,
-      updatedAt: sql`UTC_TIMESTAMP(3)`,
-    });
-    const raw = await issueToken({ userId: id, purpose: "email_verify", hours: VERIFY_HOURS });
-    await sendMail({
+  if (formData.get("accept_terms") !== "on") return { error: "Agree to the Terms and Privacy Policy to create an account." };
+  const passwordHash = await hashPassword(password);
+  const sent = { ok: "Check your email for a confirmation link." };
+  const unsent = { error: "We could not send the confirmation email. Try again in a few minutes." };
+
+  if (existing && !pending) {
+    const mailed = await trySendMail("account-exists", {
       to: email,
-      subject: "Confirm your NerdCard email",
-      text: `Welcome to NerdCard. Confirm your email:\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
+      subject: "NerdCard account",
+      text: `An account already uses this email. Sign in at ${appUrl()}/login or reset the password.`,
     });
-    const { ensureDefaultCard } = await import("@/lib/cards");
-    const { findUserById } = await import("@/lib/accounts");
-    const created = await findUserById(id);
-    if (created) await ensureDefaultCard(created);
-    await audit({ action: "register", userId: id, ip: meta.ip, userAgent: meta.userAgent });
+    return mailed ? sent : unsent;
+  }
+
+  const id = pending?.id ?? crypto.randomUUID();
+  const now = sql`UTC_TIMESTAMP(3)`;
+  const values = { username: username.value, passwordHash, termsAcceptedAt: now, termsVersion: TERMS_VERSION, updatedAt: now };
+  try {
+    const db = await getDb();
+    if (pending) {
+      // Signing up again before confirming replaces the first try. Otherwise the password typed
+      // last is dropped without a word, and the person cannot sign in after confirming.
+      await db.update(users).set(values).where(and(eq(users.id, id), sql`${users.emailVerifiedAt} IS NULL`));
+    } else {
+      await db.insert(users).values({
+        ...values,
+        id,
+        email,
+        role: "user",
+        status: "active",
+        displayName: "",
+        publicProfile: true,
+        mfaRequired: false,
+        createdAt: now,
+      });
+    }
   } catch (error) {
-    if (isDup(error)) return { ok: "Check your email for a confirmation link." };
+    const key = duplicateKey(error);
+    if (key === "username") return { error: usernameMessage("taken") };
+    if (key === "email") return sent;
     throw error;
   }
-  return { ok: "Check your email for a confirmation link." };
+  const { ensureDefaultCard } = await import("@/lib/cards");
+  const created = await findUserById(id);
+  if (created) await ensureDefaultCard(created);
+  await audit({ action: "register", userId: id, ip: meta.ip, userAgent: meta.userAgent });
+  return (await sendVerification(id, email, "Welcome to NerdCard. Confirm your email:")) ? sent : unsent;
 }
 
-function safeOrigin(): string {
-  return (process.env.APP_URL || "http://127.0.0.1:3001").replace(/\/$/, "");
+async function sendVerification(userId: string, email: string, intro: string): Promise<boolean> {
+  const raw = await issueToken({ userId, purpose: "email_verify", hours: VERIFY_HOURS });
+  return trySendMail("verify-email", {
+    to: email,
+    subject: "Confirm your NerdCard email",
+    text: `${intro}\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
+  });
 }
 
 export async function resendVerificationAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -281,12 +288,7 @@ export async function resendVerificationAction(_prev: ActionState, formData: For
   if (!email) return generic;
   const user = await findUserByEmail(email);
   if (!user || user.emailVerifiedAt) return generic;
-  const raw = await issueToken({ userId: user.id, purpose: "email_verify", hours: VERIFY_HOURS });
-  await sendMail({
-    to: email,
-    subject: "Confirm your NerdCard email",
-    text: `Confirm your email:\n\n${verifyLink(raw)}\n\nThis link expires in 24 hours.`,
-  });
+  await sendVerification(user.id, email, "Confirm your email:");
   return generic;
 }
 
@@ -312,7 +314,7 @@ export async function forgotPasswordAction(_prev: ActionState, formData: FormDat
   const user = await findUserByEmail(email);
   if (!user || user.status !== "active") return generic;
   const raw = await issueToken({ userId: user.id, purpose: "password_reset", hours: RESET_HOURS });
-  await sendMail({
+  await trySendMail("password-reset", {
     to: email,
     subject: "Reset your NerdCard password",
     text: `Reset your password:\n\n${resetLink(raw)}\n\nThis link expires in 1 hour.`,
@@ -335,9 +337,10 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
   const meta = await requestMeta();
   await (await getDb()).update(users).set({
     passwordHash: await hashPassword(password),
+    // The link was opened from this inbox, which is the same proof a confirmation link gives.
+    emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, UTC_TIMESTAMP(3))`,
     updatedAt: sql`UTC_TIMESTAMP(3)`,
   }).where(eq(users.id, consumed.userId));
-  const { revokeAllSessions } = await import("@/lib/session");
   await revokeAllSessions(consumed.userId);
   const [user] = await (await getDb()).select().from(users).where(eq(users.id, consumed.userId)).limit(1);
   if (user) await notify(user, "Your NerdCard password changed", ["Your password was just set. If this was not you, contact support."]);
@@ -363,9 +366,21 @@ export async function logoutOthersAction(): Promise<ActionState> {
   if (blocked) return { error: blocked };
   const session = await getSession();
   if (!session) redirect("/login?next=/dashboard/security");
-  const { revokeAllSessions } = await import("@/lib/session");
   await revokeAllSessions(session.user.id, session.session.id);
   const meta = await requestMeta();
   await audit({ action: "session_revoked", userId: session.user.id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { scope: "others" } });
   return { ok: "Other sessions are signed out." };
+}
+
+export async function revokeSessionAction(formData: FormData): Promise<void> {
+  const blocked = await assertSameOrigin();
+  const session = await getSession();
+  if (blocked || !session) redirect("/login?next=/dashboard/security");
+  const id = String(formData.get("session") || "");
+  const revoked = await revokeOwnSession(session.user.id, id);
+  if (revoked) {
+    const meta = await requestMeta();
+    await audit({ action: "session_revoked", userId: session.user.id, actorId: session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { scope: "one" } });
+  }
+  redirect(`/dashboard/security?notice=${revoked ? "Session+signed+out" : "That+session+was+already+signed+out"}`);
 }

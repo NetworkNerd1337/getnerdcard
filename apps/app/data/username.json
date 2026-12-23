@@ -20,6 +20,7 @@
     "import", "invite", "invites", "onboarding", "welcome", "start", "cookies", "theme",
     "privacy-policy", "terms-of-service", "tos", "demo", "example", "guest", "anonymous",
     "true", "false", "administrator", "superuser", "root", "postmaster", "hostmaster",
-    "webmaster", "ssl", "ns1", "ns2", "ftp", "localhost", "admin1", "support-team"
+    "webmaster", "ssl", "ns1", "ns2", "ftp", "localhost", "admin1", "support-team",
+    "acceptable-use", "e2e", "opengraph-image", "twitter-image"
   ]
 }

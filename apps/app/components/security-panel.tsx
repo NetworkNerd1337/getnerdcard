@@ -55,7 +55,7 @@ export function SecurityPanel({
         {!required ? (
           <form action={emailAction} className="grid gap-2">
             <input className="field" name="current" type="password" placeholder="Current password" required />
-            {method === "totp" ? <input className="field" name="code" placeholder="Current authenticator code" /> : null}
+            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
             <button className="btn btn-ghost w-fit" disabled={emailPending}>Use email codes</button>
             {emailState.error ? <p className="text-sm text-nc-danger">{emailState.error}</p> : null}
             {emailState.ok ? <p className="text-sm text-nc-ok">{emailState.ok}</p> : null}
@@ -64,7 +64,8 @@ export function SecurityPanel({
         {!required ? (
           <form action={startAction} className="grid gap-2">
             <input className="field" name="current" type="password" placeholder="Current password" required />
-            <button className="btn btn-ghost w-fit" disabled={startPending}>Set up authenticator</button>
+            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
+            <button className="btn btn-ghost w-fit" disabled={startPending}>{method === "totp" ? "Replace authenticator" : "Set up authenticator"}</button>
             {startState.error ? <p className="text-sm text-nc-danger">{startState.error}</p> : null}
             {startState.totp ? (
               <div>
@@ -83,7 +84,7 @@ export function SecurityPanel({
         {method && !required ? (
           <form action={disableAction} className="grid gap-2">
             <input className="field" name="current" type="password" placeholder="Current password" required />
-            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator code" /> : null}
+            {method === "totp" ? <input className="field" name="code" placeholder="Authenticator or backup code" required /> : null}
             <button className="btn btn-ghost w-fit" disabled={disablePending}>Turn off MFA</button>
             {disableState.error ? <p className="text-sm text-nc-danger">{disableState.error}</p> : null}
             {disableState.ok ? <p className="text-sm text-nc-ok">{disableState.ok}</p> : null}
@@ -92,7 +93,7 @@ export function SecurityPanel({
         {method === "totp" ? (
           <form action={codesAction} className="grid gap-2">
             <input className="field" name="current" type="password" placeholder="Current password" required />
-            <input className="field" name="code" placeholder="Authenticator code" required />
+            <input className="field" name="code" placeholder="Authenticator or backup code" required />
             <button className="btn btn-ghost w-fit" disabled={codesPending}>Regenerate backup codes</button>
           </form>
         ) : null}

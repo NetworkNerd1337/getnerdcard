@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { loginAction, mfaAction, resendMfaAction, resendVerificationAction } from "@/lib/actions/auth";
 import type { ActionState } from "@/lib/action-state";
@@ -11,6 +11,8 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
   const [state, action, pending] = useActionState(mode === "password" ? loginAction : mfaAction, initial);
   const [resend, resendAction, resendPending] = useActionState(resendVerificationAction, initial);
   const [codeState, codeAction, codePending] = useActionState(resendMfaAction, initial);
+  // Controlled, so the address is still there after a failed try and for "Resend confirmation email".
+  const [email, setEmail] = useState("");
   return (
     <div className="space-y-4">
       {mode === "password" ? (
@@ -18,7 +20,7 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
           <input type="hidden" name="next" value={next} />
           <label className="block text-sm">
             Email
-            <input className="field mt-1" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+            <input className="field mt-1" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} />
           </label>
           <label className="block text-sm">
             Password
@@ -27,10 +29,11 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
           {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
           <button className="btn btn-primary w-full" disabled={pending} aria-busy={pending}>{pending ? "Checking…" : "Sign in"}</button>
           {state.unverified ? (
-            <button className="btn btn-ghost w-full" formAction={resendAction} disabled={resendPending}>
+            <button className="btn btn-ghost w-full" formAction={resendAction} formNoValidate disabled={resendPending}>
               {resendPending ? "Sending…" : "Resend confirmation email"}
             </button>
           ) : null}
+          {resend.error ? <p className="text-sm text-nc-danger" role="alert">{resend.error}</p> : null}
           {resend.ok ? <p className="text-sm text-nc-ok" role="status">{resend.ok}</p> : null}
         </form>
       ) : (
@@ -50,10 +53,11 @@ export function LoginForm({ next = "/dashboard", mode = "password" }: { next?: s
             </label>
           ) : null}
           {state.error ? <p className="text-sm text-nc-danger" role="alert">{state.error}</p> : null}
+          {codeState.error ? <p className="text-sm text-nc-danger" role="alert">{codeState.error}</p> : null}
           {codeState.ok ? <p className="text-sm text-nc-ok" role="status">{codeState.ok}</p> : null}
           <button className="btn btn-primary w-full" disabled={pending} aria-busy={pending}>{pending ? "Checking…" : "Continue"}</button>
           {mode === "email" ? (
-            <button className="btn btn-ghost w-full" formAction={codeAction} disabled={codePending}>
+            <button className="btn btn-ghost w-full" formAction={codeAction} formNoValidate disabled={codePending}>
               {codePending ? "Sending…" : "Resend code"}
             </button>
           ) : null}

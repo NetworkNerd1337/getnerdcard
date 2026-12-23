@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type Stripe from "stripe";
+import type { UserRow } from "../lib/schema";
+
+/**
+ * Locking and one-time use only show up against a real MySQL or MariaDB. These run when
+ * TEST_DATABASE_URL names a throwaway database, whose name must contain "test". The app's own
+ * startup creates the tables in it.
+ */
+const url = process.env.TEST_DATABASE_URL ?? "";
+const skip = url ? false : "set TEST_DATABASE_URL to run";
+
+describe("database behavior", { skip }, () => {
+  let db: typeof import("../lib/db");
+  let cards: typeof import("../lib/cards");
+  const made: string[] = [];
+
+  before(async () => {
+    assert.match(new URL(url).pathname, /test/, "TEST_DATABASE_URL must name a test database");
+    process.env.DATABASE_URL = url;
+    for (const name of ["ADMIN_EMAIL", "ASSISTANT_EMAIL", "STRIPE_SECRET_KEY"]) delete process.env[name];
+    db = await import("../lib/db");
+    cards = await import("../lib/cards");
+  });
+
+  after(async () => {
+    const pool = await db.getPool();
+    if (made.length) await pool.query("DELETE FROM users WHERE id IN (?)", [made]);
+    await pool.query("DELETE FROM rate_limits WHERE bucket_key LIKE 'dbtest:%'");
+    await pool.end();
+  });
+
+  async function makeUser(plan: "pro" | "ultra" | null = null): Promise<UserRow> {
+    const { findUserById } = await import("../lib/accounts");
+    const id = crypto.randomUUID();
+    const name = `t${id.replace(/-/g, "").slice(0, 20)}`;
+    const pool = await db.getPool();
+    await pool.query("INSERT INTO users (id, email, username, created_at, updated_at) VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))", [id, `${name}@example.test`, name]);
+    made.push(id);
+    await setPlan(id, plan);
+    const user = await findUserById(id);
+    assert.ok(user);
+    await cards.ensureDefaultCard(user);
+    return user;
+  }
+
+  async function setPlan(id: string, plan: "pro" | "ultra" | null): Promise<void> {
+    await (await db.getPool()).query(
+      "INSERT INTO subscriptions (user_id, comp_plan, updated_at) VALUES (?, ?, UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE comp_plan = VALUES(comp_plan)",
+      [id, plan],
+    );
+  }
+
+  it("counts concurrent first attempts without a deadlock", async () => {
+    const { isLocked, rateLimit } = await import("../lib/rate-limit");
+    const key = `dbtest:${crypto.randomUUID()}`;
+    const results = await Promise.all(Array.from({ length: 40 }, () => rateLimit(key, "login")));
+    assert.equal(results.filter((result) => result.ok).length, 8);
+    assert.equal(await isLocked(key), true);
+  });
+
+  it("never creates more personas than the plan allows", async () => {
+    const user = await makeUser("pro");
+    const results = await Promise.all(Array.from({ length: 10 }, (_, i) => cards.createCard(user.id, `Persona ${i}`)));
+    assert.equal(results.filter((result) => result.ok).length, 4);
+    assert.equal((await cards.listCards(user.id)).length, 5);
+  });
+
+  it("pauses personas when a plan ends and brings the same ones back when it returns", async () => {
+    const user = await makeUser("pro");
+    for (const label of ["One", "Two", "Three"]) await cards.createCard(user.id, label);
+    const active = async () => (await cards.listCards(user.id)).filter((card) => card.status === "active").map((card) => card.slug);
+    await setPlan(user.id, null);
+    await cards.reconcileUserCards(user.id);
+    assert.deepEqual(await active(), ["card"]);
+    await setPlan(user.id, "pro");
+    await cards.reconcileUserCards(user.id);
+    assert.equal((await active()).length, 4);
+  });
+
+  it("leaves personas alone when an administrator's edit fails", async () => {
+    const other = await makeUser();
+    const user = await makeUser("pro");
+    await cards.createCard(user.id, "Second");
+    await assert.rejects(
+      cards.saveAccountEdit(user, {
+        account: { email: other.email, username: user.username, role: "user", status: "active", planOverride: null },
+        names: { firstName: "", lastName: "", displayName: "" },
+        emailChanged: true,
+        allowance: 1,
+      }),
+    );
+    assert.equal((await cards.listCards(user.id)).length, 2);
+  });
+
+  it("accepts an email link once and a backup code once, even at the same moment", async () => {
+    const { consumeToken, issueToken } = await import("../lib/tokens");
+    const { spendBackupCode } = await import("../lib/second-factor");
+    const { hashBackupCode } = await import("../lib/totp");
+    const user = await makeUser();
+    const raw = await issueToken({ userId: user.id, purpose: "password_reset", hours: 1 });
+    const links = await Promise.all(Array.from({ length: 8 }, () => consumeToken(raw, "password_reset")));
+    assert.equal(links.filter(Boolean).length, 1);
+    await (await db.getPool()).query("INSERT INTO backup_codes (id, user_id, code_hash, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP(3))", [
+      crypto.randomUUID(),
+      user.id,
+      hashBackupCode("abcd-ef01-2345-6789"),
+    ]);
+    const codes = await Promise.all(Array.from({ length: 8 }, () => spendBackupCode(user.id, "ABCD-EF01-2345-6789")));
+    assert.equal(codes.filter(Boolean).length, 1);
+    assert.equal(await spendBackupCode(user.id, ""), false);
+  });
+
+  it("stores what Stripe reports when webhooks for one customer run together", async () => {
+    const { dbBillingStore } = await import("../lib/billing-store");
+    const { syncSubscription } = await import("../lib/card-policy");
+    const user = await makeUser();
+    const customer = `cus_${user.id.slice(0, 8)}`;
+    await (await db.getPool()).query("UPDATE subscriptions SET stripe_customer_id = ? WHERE user_id = ?", [customer, user.id]);
+    let status = "incomplete";
+    const client = {
+      subscriptions: {
+        list: async () => {
+          const seen = status;
+          // A slow answer describes an older state than a fast one that was asked for later.
+          await new Promise((resolve) => setTimeout(resolve, Math.random() * 40));
+          return {
+            data: [
+              {
+                id: `sub_${user.id.slice(0, 8)}`,
+                customer,
+                created: 1,
+                status: seen,
+                metadata: {},
+                cancel_at_period_end: false,
+                items: { data: [{ price: { id: "price_pro" }, current_period_end: 1_800_000_000 }] },
+              },
+            ],
+          };
+        },
+      },
+    } as unknown as Stripe;
+    const sync = () => syncSubscription(user.id, dbBillingStore(client), (id) => (id === "price_pro" ? "pro" : null));
+    const first = [sync(), sync()];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    status = "active";
+    await Promise.all([...first, sync()]);
+    const plan = await cards.storedPlan(user.id);
+    assert.equal(plan.status, "active");
+    assert.equal(plan.plan, "pro");
+    assert.equal(plan.currentPeriodEnd?.slice(0, 10), "2027-01-15");
+  });
+});

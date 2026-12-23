@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import { assertSameOrigin, requestMeta } from "@/lib/http";
-import { sendMail } from "@/lib/mail";
+import { trySendMail } from "@/lib/mail";
 import { normalizeEmail } from "@/lib/email-address";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -28,10 +28,11 @@ export async function contactAction(_prev: ActionState, formData: FormData): Pro
   const limited = await rateLimit(`contact:ip:${meta.ip || "unknown"}`, "contact");
   if (!limited.ok) return { error: limited.message };
   const to = process.env.ADMIN_EMAIL || "ryan@networknerd1337.com";
-  await sendMail({
+  const sent = await trySendMail("contact", {
     to,
     subject: `NerdCard contact from ${parsed.data.name}`,
     text: `From: ${parsed.data.name} <${email}>\n\n${parsed.data.message}`,
   });
+  if (!sent) return { error: "We could not send that message. Try again in a few minutes." };
   return { ok: "Message received. We'll reply by email." };
 }

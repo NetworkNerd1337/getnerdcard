@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { handleBillingEvent, idsToDeactivate, nextSlug, personasToDelete, slugifyCard, type BillingStore, type CardSlot, type PersonaRecord } from "../lib/card-policy";
+import {
+  handleBillingEvent,
+  idsToDeactivate,
+  idsToReactivate,
+  nextSlug,
+  personasToDelete,
+  slugifyCard,
+  type BillingStore,
+  type CardSlot,
+  type PersonaRecord,
+  type StoredSubscription,
+  type SubscriptionPatch,
+  type SubscriptionSnapshot,
+} from "../lib/card-policy";
 import { contentSecurityPolicy } from "../lib/csp";
 import { PRICE_FALLBACK, cardLimit, entitledPlan, planCatalog, planForPrice, planWithOverride, stripeConfigured, stripeGrantsPlan } from "../lib/plan";
 import { isStripeResourceMissing } from "../lib/stripe-error";
@@ -99,6 +112,26 @@ describe("card personas", () => {
     assert.equal(nextSlug("card", new Set(["card"])), "card-2");
     assert.equal(nextSlug("card", new Set(["card", "card-2"])), "card-3");
   });
+
+  it("still finds a free slug when the name already fills the whole length", () => {
+    const long = "a".repeat(40);
+    const next = nextSlug(long, new Set([long]));
+    assert.equal(next, `${"a".repeat(38)}-2`);
+    assert.equal(slugifyCard(next ?? ""), next);
+    // Cut in the middle of a word break, the slug must not end in a hyphen.
+    assert.equal(slugifyCard(`${"a".repeat(39)} tail`), "a".repeat(39));
+  });
+
+  it("brings paused cards back when the plan has room for them again", () => {
+    const cards = slots([
+      { id: "default", isDefault: true },
+      { id: "old", status: "inactive", updatedAt: "2026-02-01" },
+      { id: "new", status: "inactive", updatedAt: "2026-03-01" },
+    ]);
+    assert.deepEqual(idsToReactivate(cards, 1), []);
+    assert.deepEqual(idsToReactivate(cards, 2), ["new"]);
+    assert.deepEqual(idsToReactivate(cards, 5), ["new", "old"]);
+  });
 });
 
 describe("card data stays in Stripe", () => {
@@ -124,75 +157,115 @@ describe("stripe mode mismatch", () => {
   });
 });
 
+/** Stripe and the database in memory. `live` is what Stripe would answer right now. */
+function billing(live: SubscriptionSnapshot[] = [], stored: Partial<StoredSubscription> = {}) {
+  const seen = new Set<string>();
+  const state = {
+    live,
+    row: { customerId: "cus_1", subscriptionId: null, stripePlan: "free", status: "none", version: "0", ...stored } as StoredSubscription,
+    saves: 0,
+    reconciled: 0,
+    started: [] as string[],
+    beforeSave: undefined as (() => void) | undefined,
+  };
+  const store: BillingStore = {
+    seen: async (id) => seen.has(id),
+    mark: async (id) => void seen.add(id),
+    findUser: async () => "user-1",
+    stored: async () => ({ ...state.row }),
+    liveSubscriptions: async () => state.live.map((item) => ({ ...item })),
+    save: async (_userId, patch: SubscriptionPatch, version) => {
+      state.beforeSave?.();
+      if (version !== state.row.version) return false;
+      state.saves += 1;
+      state.row = { customerId: patch.customerId, subscriptionId: patch.subscriptionId, stripePlan: patch.stripePlan, status: patch.status, version: String(Number(version) + 1) };
+      return true;
+    },
+    reconcile: async () => void (state.reconciled += 1),
+    notifyStarted: async (_userId, plan) => void state.started.push(plan),
+  };
+  const lookup = (id: string) => (id === "price_pro" ? "pro" : id === "price_ultra" ? "ultra" : null);
+  let n = 0;
+  const send = (type: string, id = `evt_${(n += 1)}`) =>
+    handleBillingEvent({ id, type, userId: "user-1", customerId: "cus_1", subscriptionId: "sub_1" }, store, lookup);
+  const plan = () => entitledPlan({ compPlan: null, stripePlan: state.row.stripePlan, status: state.row.status });
+  return { state, send, plan };
+}
+
+function sub(id: string, status: string, priceId = "price_pro", created = 1): SubscriptionSnapshot {
+  return { subscriptionId: id, customerId: "cus_1", priceId, planHint: null, status, cancelAtPeriodEnd: false, periodEnd: 1_800_000_000, created };
+}
+
 describe("stripe webhooks", () => {
   it("applies a subscription once and ignores the duplicate event", async () => {
-    const seen = new Set<string>();
-    const saved: { userId: string; status?: string; stripePlan?: string }[] = [];
-    let reconciled = 0;
-    const store: BillingStore = {
-      seen: async (id) => seen.has(id),
-      mark: async (id) => {
-        seen.add(id);
-      },
-      findUser: async () => "user-1",
-      save: async (userId, patch) => {
-        saved.push({ userId, status: patch.status, stripePlan: patch.stripePlan });
-      },
-      reconcile: async () => {
-        reconciled += 1;
-      },
-    };
-    const event = {
-      id: "evt_1",
-      type: "customer.subscription.updated",
-      userId: "user-1",
-      customerId: "cus_1",
-      subscriptionId: "sub_1",
-      priceId: "price_pro",
-      status: "active",
-      cancelAtPeriodEnd: false,
-      periodEnd: 1_800_000_000,
-    };
-    const first = await handleBillingEvent(event, store, (id) => (id === "price_pro" ? "pro" : null));
-    const second = await handleBillingEvent(event, store, () => "pro");
-    assert.equal(first, "ok");
-    assert.equal(second, "duplicate");
-    assert.equal(saved.length, 1);
-    assert.equal(saved[0]?.stripePlan, "pro");
-    assert.equal(reconciled, 1);
+    const { state, send, plan } = billing([sub("sub_1", "active")]);
+    assert.equal(await send("customer.subscription.updated", "evt_1"), "ok");
+    assert.equal(await send("customer.subscription.updated", "evt_1"), "duplicate");
+    assert.equal(plan(), "pro");
+    assert.equal(state.saves, 1);
+    assert.equal(state.reconciled, 1);
   });
 
-  it("does not drop the paid plan when a payment fails", async () => {
-    const seen = new Set<string>();
-    const saved: { status?: string; stripePlan?: string }[] = [];
-    const store: BillingStore = {
-      seen: async (id) => seen.has(id),
-      mark: async (id) => {
-        seen.add(id);
-      },
-      findUser: async () => "user-1",
-      save: async (_userId, patch) => {
-        saved.push({ status: patch.status, stripePlan: patch.stripePlan });
-      },
-      reconcile: async () => undefined,
+  it("does not drop the paid plan when a renewal payment fails", async () => {
+    const { send, plan, state } = billing([sub("sub_1", "past_due")], { subscriptionId: "sub_1", stripePlan: "pro", status: "active" });
+    assert.equal(await send("invoice.payment_failed"), "ok");
+    assert.equal(state.row.status, "past_due");
+    assert.equal(plan(), "pro");
+  });
+
+  it("does not give a plan to a first payment that was declined", async () => {
+    const { send, plan, state } = billing([sub("sub_1", "incomplete")]);
+    await send("customer.subscription.created");
+    await send("invoice.payment_failed");
+    assert.equal(plan(), "free");
+    assert.deepEqual(state.started, []);
+  });
+
+  it("keeps the paid plan when an abandoned checkout expires", async () => {
+    const { send, plan, state } = billing([sub("sub_new", "active", "price_ultra", 2), sub("sub_old", "incomplete_expired", "price_pro", 1)], {
+      subscriptionId: "sub_new",
+      stripePlan: "ultra",
+      status: "active",
+    });
+    await send("customer.subscription.updated");
+    assert.equal(plan(), "ultra");
+    assert.equal(state.row.subscriptionId, "sub_new");
+  });
+
+  it("ends on the current state when events arrive out of order", async () => {
+    const { send, plan, state } = billing([sub("sub_1", "active")]);
+    await send("invoice.paid");
+    await send("customer.subscription.updated");
+    await send("customer.subscription.created");
+    assert.equal(plan(), "pro");
+    assert.deepEqual(state.started, ["pro"], "the welcome email goes out once");
+  });
+
+  it("falls back to a second subscription that is still paid when the first one ends", async () => {
+    const { send, plan } = billing([sub("sub_1", "canceled", "price_ultra", 1), sub("sub_2", "active", "price_pro", 2)], {
+      subscriptionId: "sub_1",
+      stripePlan: "ultra",
+      status: "active",
+    });
+    await send("customer.subscription.deleted");
+    assert.equal(plan(), "pro");
+  });
+
+  it("reads Stripe again when the row changed while it was asking", async () => {
+    const { state, send, plan } = billing([sub("sub_1", "active")]);
+    state.beforeSave = () => {
+      state.beforeSave = undefined;
+      state.row.version = "9";
+      state.live = [sub("sub_1", "canceled")];
     };
-    const result = await handleBillingEvent(
-      {
-        id: "evt_fail",
-        type: "invoice.payment_failed",
-        userId: "user-1",
-        customerId: "cus_1",
-        subscriptionId: "sub_1",
-        priceId: null,
-        status: null,
-        cancelAtPeriodEnd: false,
-        periodEnd: null,
-      },
-      store,
-      () => null,
-    );
-    assert.equal(result, "ok");
-    assert.equal(saved[0]?.status, "past_due");
-    assert.equal(saved[0]?.stripePlan, undefined);
+    await send("customer.subscription.updated");
+    assert.equal(plan(), "free");
+    assert.equal(state.row.status, "canceled");
+  });
+
+  it("keeps a subscriber's plan after the price ids in the environment are replaced", async () => {
+    const { send, plan } = billing([{ ...sub("sub_1", "active", "price_retired"), planHint: "ultra" }]);
+    await send("customer.subscription.updated");
+    assert.equal(plan(), "ultra");
   });
 });
