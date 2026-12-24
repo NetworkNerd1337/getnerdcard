@@ -19,9 +19,19 @@ Both apps use Node.js 22, npm, output directory `.next`, and the build script `b
 | Start | `next start` (Hostinger's Next.js preset) | `next start` (Hostinger's Next.js preset) |
 | Entry file | ignored for Next.js | ignored for Next.js |
 
-`npm install` inside `apps/web` or `apps/app` works with only that folder present. Neither app may import a file outside its own directory: Hostinger's root is that folder, so `packages/` is not there. Shared legal text is copied to `apps/app/lib/legal.ts` and `apps/web/lib/legal.ts`. `npm run version:check` fails if either copy drifts from `packages/brand/legal.ts`. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
+`npm install` inside `apps/web` or `apps/app` works with only that folder present. Neither app may import a file outside its own directory, so that each one builds without the rest of the repository. Shared legal text is copied to `apps/app/lib/legal.ts` and `apps/web/lib/legal.ts`. `npm run version:check` fails if either copy drifts from `packages/brand/legal.ts`. Each app lists its own dependencies, including the packages required at build time. A production install (`NODE_ENV=production`) still installs Tailwind, Postcss, TypeScript, and the React type packages, because those are `dependencies`, not `devDependencies`. ESLint and Playwright stay in `devDependencies`; Hostinger does not need them to build.
 
-Local CI uses the workspace from the repository root (`npm ci`). That is a different command from Hostinger's per-app install. Both are supported.
+### Which versions go live
+
+Hostinger clones the whole repository and runs `npm install` inside the app's folder. npm finds the workspace root above it and installs the versions in the `package-lock.json` at the root, the same ones that CI installs with `npm ci` and tests. Do not add a lockfile to `apps/web` or `apps/app`. npm ignores it there.
+
+`npm install` does not stop when `package.json` and the lockfile disagree, but `npm ci` does. CI therefore has to pass before a merge.
+
+To check a deployment, compare the line `added … packages, and audited … packages` in its build log with the same command in a fresh clone of that commit, on Linux and with the same npm version:
+
+```bash
+cd apps/app && npm install
+```
 
 ## Migrations
 
