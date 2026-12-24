@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Notice } from "@/components/notice";
+import { StoredTheme } from "@/components/stored-theme";
 import "./globals.css";
 
 const appDescription = "Log in to NerdCard or create your card. Product details and pricing are on getnerdcard.com.";
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         {children}
         <Notice />
+        <StoredTheme />
       </body>
     </html>
   );
