@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { desc, inArray, like } from "drizzle-orm";
 import { LocalTime } from "@/components/local-time";
+import { adminPage } from "@/lib/admin-page";
 import { getDb } from "@/lib/db";
 import { actionLabel } from "@/lib/labels";
 import { auditEvents, users } from "@/lib/schema";
@@ -10,6 +11,7 @@ export const metadata = { title: "Audit log" };
 const PAGE = 50;
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ action?: string; page?: string }> }) {
+  if (!(await adminPage())) return null;
   const sp = await searchParams;
   const action = (sp.action || "").trim().slice(0, 64);
   const page = Math.max(1, Math.trunc(Number(sp.page || 1)) || 1);

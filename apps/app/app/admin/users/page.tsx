@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
+import { adminPage } from "@/lib/admin-page";
 import { getDb } from "@/lib/db";
 import { isPlanId, planCatalog, planWithOverride } from "@/lib/plan";
 import { cards, subscriptions, users } from "@/lib/schema";
@@ -7,6 +8,7 @@ import { cards, subscriptions, users } from "@/lib/schema";
 export const metadata = { title: "Users" };
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string }> }) {
+  if (!(await adminPage())) return null;
   const sp = await searchParams;
   const q = (sp.q || "").trim().slice(0, 80);
   const page = Math.max(1, Math.trunc(Number(sp.page || 1)) || 1);
