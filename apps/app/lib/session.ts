@@ -94,6 +94,12 @@ export async function listSessions(userId: string): Promise<SessionRow[]> {
     .orderBy(sql`${sessions.lastSeenAt} DESC`);
 }
 
+/** When the person last used the app, or null when they never signed in. */
+export async function lastSeen(userId: string): Promise<string | null> {
+  const [row] = await (await getDb()).select({ at: sessions.lastSeenAt }).from(sessions).where(eq(sessions.userId, userId)).orderBy(sql`${sessions.lastSeenAt} DESC`).limit(1);
+  return row?.at ?? null;
+}
+
 export async function clearSessionCookie(): Promise<void> {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, "", {

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { and, asc, eq, sql } from "drizzle-orm";
-import { swapUsername } from "@/lib/accounts";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { keepingAnAdmin, swapUsername } from "@/lib/accounts";
 import { CARD_COOKIE } from "@/lib/constants";
 import { idsToDeactivate, idsToReactivate, nextSlug, personasToDelete, slugifyCard, type CardSlot } from "@/lib/card-policy";
 import { getDb, type Database } from "@/lib/db";
@@ -13,6 +13,7 @@ import {
   cardLogos,
   cards,
   profileImages,
+  emailTokens,
   subscriptions,
   users,
   type CardRow,
@@ -169,24 +170,30 @@ export type AccountEdit = {
 
 /**
  * An administrator's edit, all or nothing. Personas are deleted in the same transaction as the account
- * change, so an email that is already taken cannot leave someone without their cards.
+ * change, so an email that is already taken cannot leave someone without their cards. Returns the deleted
+ * personas, or null when the edit would leave no active admin.
  */
-export async function saveAccountEdit(user: UserRow, edit: AccountEdit): Promise<{ id: string; name: string }[]> {
-  return (await getDb()).transaction(async (tx) => {
+export async function saveAccountEdit(user: UserRow, edit: AccountEdit): Promise<{ id: string; name: string }[] | null> {
+  const save = async (tx: Tx) => {
     await lockOwner(tx, user.id);
     await swapUsername(tx, user.id, edit.account.username, "admin");
     await tx.update(users).set({
       ...edit.account,
       ...edit.names,
-      ...(edit.emailChanged ? { emailVerifiedAt: sql`UTC_TIMESTAMP(3)` } : {}),
+      ...(edit.emailChanged ? { emailVerifiedAt: sql`UTC_TIMESTAMP(3)`, pendingEmail: null } : {}),
       updatedAt: sql`UTC_TIMESTAMP(3)`,
     }).where(eq(users.id, user.id));
+    // Links that went to the old inbox must not open the account anymore.
+    if (edit.emailChanged) await tx.update(emailTokens).set({ usedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(emailTokens.userId, user.id), isNull(emailTokens.usedAt)));
     // The public card reads its own row. The columns on `users` are only a copy of the default card.
     await tx.update(cards).set({ ...edit.names, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(and(eq(cards.userId, user.id), eq(cards.isDefault, true)));
     const deleted = edit.allowance === null ? [] : await deletePersonasBeyond(tx, user.id, edit.allowance, user.username);
     await applyLimit(tx, user.id);
     return deleted;
-  });
+  };
+  if (edit.account.role === "admin" && edit.account.status === "active") return (await getDb()).transaction(save);
+  const saved = await keepingAnAdmin(user.id, save);
+  return saved.ok ? saved.value : null;
 }
 
 async function applyLimit(tx: Tx, userId: string): Promise<void> {

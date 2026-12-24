@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { FORMER_USERNAMES_MAX } from "@/lib/constants";
 import { getDb, type Database } from "@/lib/db";
 import { reservedUsernames, users, type UserRow } from "@/lib/schema";
@@ -48,6 +48,23 @@ export async function usernameAvailable(name: string, exceptUserId?: string): Pr
 }
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Runs a change that may take an admin's access away, and refuses when nobody else would be left. Every admin
+ * is locked first, in one order, so two admins cannot remove each other in the same moment.
+ */
+export async function keepingAnAdmin<T>(userId: string, change: (tx: Tx) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
+  const db = await getDb();
+  // Read before the transaction starts. A plain read inside it would fix what later reads can see.
+  const admins = await db.select({ id: users.id }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active")));
+  const ids = [...new Set([userId, ...admins.map((row) => row.id)])];
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: users.id, role: users.role, status: users.status }).from(users).where(inArray(users.id, ids)).orderBy(asc(users.id)).for("update");
+    const active = rows.filter((row) => row.role === "admin" && row.status === "active").map((row) => row.id);
+    if (active.includes(userId) && active.length < 2) return { ok: false };
+    return { ok: true, value: await change(tx) };
+  });
+}
 
 /** Names this person used before. Nobody else can take them. */
 export async function formerUsernames(userId: string): Promise<string[]> {

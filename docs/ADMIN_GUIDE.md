@@ -11,21 +11,24 @@ The app always keeps at least one active admin. Changing someone's role, status,
 
 ## Users
 
+**Overview** counts the accounts. The numbers lead to the matching list. It also names administrators who have no two-factor authentication.
+
 **Users** searches usernames, email addresses, and display names, and filters by role and status.
 
 **Create user** makes an account with a confirmed email address and sends a link to choose a password. The link works for 72 hours. If it expires, use **Force password reset** to send another.
 
-On a user's page:
+The top of a user's page shows whether the email is confirmed, whether a password and two-factor authentication are set, and when the person was last here. Then:
 
 | Action | What it does |
 | --- | --- |
-| **Save** | Changes the email, username, names, role, subscription, and status. The names go to the default persona. |
+| **Save** | Changes the email, username, names, role, subscription, and status. The names go to the default persona. After a new email address, links that went to the old one stop working, and both addresses get a message. Someone who has no password yet gets a new link to choose one. |
 | **Disable** / **Enable** | A disabled user cannot sign in, and their cards answer "not found". Disabling also cancels a paid subscription in Stripe right away, without a refund, and voids unpaid invoices. Enabling does not bring the subscription back. The person can buy a plan again, or you can give them a complimentary one. |
 | **Cancel subscription** | Only on a disabled account that Stripe may still charge, for example because Stripe did not answer. **Overview** lists these accounts when there are any. |
 | **Force password reset** | Removes the password, signs the user out, and emails a link to choose a new one. |
-| **Clear MFA** | Turns two-factor authentication off, for someone who lost their phone. Make sure that you are talking to the account's owner first. |
-| **Mark email verified** | Confirms the address without the email link. |
+| **Clear MFA** | Turns two-factor authentication off, for someone who lost their phone. Make sure that you are talking to the account's owner first. Only shown when it is on. |
+| **Mark email verified** | Confirms the address without the email link. Only shown when it is not confirmed. |
 | **Revoke sessions** | Signs the user out everywhere. |
+| **Audit log** | Opens the log with only this person's entries. |
 | **Delete** | Deletes the account, its cards, photos, and logos, and cancels a paid subscription right away without a refund. If Stripe does not confirm, nothing is deleted. |
 
 ## Cards that break the rules
@@ -58,7 +61,7 @@ Nobody can choose a reserved name as a username. Built-in names protect the page
 
 ## Audit log
 
-Sign-ins, security changes, and admin actions, newest first. The filter finds part of an event code, such as `login`, `mfa`, or `admin`. Entries of deleted accounts stay in the log.
+Sign-ins, security changes, and admin actions, newest first. The filter finds part of an event code, such as `login`, `mfa`, or `admin`. **Audit log** on a user's page shows one person: what happened to their account, and what they did as an administrator. Entries of deleted accounts stay in the log.
 
 ## What the portal does not do
 

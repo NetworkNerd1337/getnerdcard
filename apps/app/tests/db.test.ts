@@ -150,6 +150,43 @@ describe("database behavior", { skip }, () => {
     assert.equal((await cards.listCards(user.id)).length, 2);
   });
 
+  it("never lets two admins remove each other in the same moment", async () => {
+    const { countActiveAdmins, keepingAnAdmin } = await import("../lib/accounts");
+    const { users } = await import("../lib/schema");
+    const database = await db.getDb();
+    const { eq } = await import("drizzle-orm");
+    for (let round = 0; round < 5; round += 1) {
+      await database.update(users).set({ role: "user" }).where(eq(users.role, "admin"));
+      const pair = [await makeUser(), await makeUser()];
+      for (const user of pair) await database.update(users).set({ role: "admin" }).where(eq(users.id, user.id));
+      const demote = (user: { id: string }) => keepingAnAdmin(user.id, (tx) => tx.update(users).set({ role: "user" }).where(eq(users.id, user.id)));
+      const results = await Promise.all(pair.map(demote));
+      assert.deepEqual(results.map((result) => result.ok).sort(), [false, true]);
+      assert.equal(await countActiveAdmins(), 1);
+    }
+  });
+
+  it("withdraws every emailed link when an administrator changes the address", async () => {
+    const { consumeToken, issueToken } = await import("../lib/tokens");
+    const { findUserById } = await import("../lib/accounts");
+    const user = await makeUser();
+    const edit = (email: string) => cards.saveAccountEdit(user, {
+      account: { email, username: user.username, role: "user", status: "active", planOverride: null },
+      names: { firstName: "", lastName: "", displayName: "" },
+      emailChanged: email !== user.email,
+      allowance: null,
+    });
+    const kept = await issueToken({ userId: user.id, purpose: "password_reset", hours: 1 });
+    await edit(user.email);
+    assert.equal((await consumeToken(kept, "password_reset"))?.userId, user.id);
+    const invite = await issueToken({ userId: user.id, purpose: "password_reset", hours: 1 });
+    const change = await issueToken({ userId: user.id, purpose: "email_change", hours: 1, payload: "waiting@example.test" });
+    await edit(`new-${user.email}`);
+    assert.equal(await consumeToken(invite, "password_reset"), null);
+    assert.equal(await consumeToken(change, "email_change"), null);
+    assert.equal((await findUserById(user.id))?.pendingEmail, null);
+  });
+
   it("keeps an earlier username for its owner, up to the limit, and frees it with the account", async () => {
     const { formerUsernames, swapUsername, usernameAvailable } = await import("../lib/accounts");
     const { FORMER_USERNAMES_MAX } = await import("../lib/constants");

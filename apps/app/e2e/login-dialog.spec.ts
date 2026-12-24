@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test("login dialog is visible inside the viewport", async ({ page }) => {
-  await page.goto("/");
-  const login = page.getByRole("button", { name: "Login" });
+  const login = page.getByRole("link", { name: "Login", exact: true });
   const dialog = page.getByRole("dialog", { name: "Sign in" });
   await expect(async () => {
+    await page.goto("/");
     await login.click();
     await expect(dialog).toBeVisible({ timeout: 1_000 });
   }).toPass();

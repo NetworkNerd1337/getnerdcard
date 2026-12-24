@@ -6,6 +6,12 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Fixed:** When an administrator changes an email address, links that were sent to the old address stop working, both addresses get a message, and someone without a password gets a new link. The audit log says that the address or the username changed. (#52)
+- **Fixed:** Two administrators can no longer remove each other in the same moment and leave none. (#51)
+- **Fixed:** User search in the admin portal finds addresses with an underscore, says how many people match, and does not offer an empty next page. (#50)
+- **Added:** A user's page in the admin portal shows the state of the account, and the audit log can show one person. The overview names administrators without two-factor authentication. Deleting is last on the page. (#53)
+- **Fixed:** Login on the start page of the app works before the page has finished loading. (#55)
+- **Changed:** `middleware.ts` of the app is `proxy.ts`, the name that Next.js 16 uses. (#54)
 - **Security:** Every page of the admin portal checks the administrator role itself, not only their shared layout. A test covers new pages.
 - **Security:** Next.js 16.5.2 and Nodemailer 10.6.7, which fix security problems in the framework and in reading email addresses. Also mysql2 3.27.0 and newer Stripe browser packages. (#20, #21)
 - **Changed:** Disabling a user cancels their paid subscription in Stripe right away, without a refund, and voids an overdue invoice. If Stripe does not answer, the account is disabled anyway, and the admin portal shows who may still be charged.

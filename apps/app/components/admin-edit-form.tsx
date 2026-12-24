@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { deleteUserAction, updateUserAction } from "@/lib/actions/admin";
+import { updateUserAction } from "@/lib/actions/admin";
 import { personasToDelete, type PersonaRecord } from "@/lib/card-policy";
 import type { ActionState } from "@/lib/action-state";
 import { keepFields } from "@/lib/keep-fields";
@@ -31,15 +31,12 @@ export function AdminEditForm({
   user,
   subscription,
   action = updateUserAction,
-  deleteAction = deleteUserAction,
 }: {
   user: EditableUser;
   subscription: SubscriptionEditor;
   action?: typeof updateUserAction;
-  deleteAction?: typeof deleteUserAction;
 }) {
   const [state, formAction, pending] = useActionState(action, {} as ActionState);
-  const [remove, removeAction, removePending] = useActionState(deleteAction, {} as ActionState);
   const [open, setOpen] = useState(false);
   const [doomed, setDoomed] = useState<PersonaRecord[]>([]);
   const [choice, setChoice] = useState<PlanChoice>(subscription.value);
@@ -91,7 +88,7 @@ export function AdminEditForm({
             <option value="ultra">Pro Ultra</option>
           </select>
         </label>
-        <p className="text-sm text-nc-muted">Standard uses what the person pays for or the complimentary plan above. Pro and Pro Ultra replace both, turn off buying a plan, and do not change Stripe. Lowering this deletes extra personas after you confirm.</p>
+        <p className="text-sm text-nc-muted">Standard uses what the person pays for or the complimentary plan. Pro and Pro Ultra replace both, turn off buying a plan, and do not change Stripe. Lowering this deletes extra personas after you confirm.</p>
         <label className="text-sm">Status
           <select className="field mt-1" name="status" defaultValue={user.status}>
             <option value="active">Active</option>
@@ -148,14 +145,6 @@ export function AdminEditForm({
             document.body,
           )
         : null}
-      <form action={removeAction} className="panel space-y-3 p-5">
-        <input type="hidden" name="id" value={user.id} />
-        <h2 className="font-semibold">Delete user</h2>
-        <p className="text-sm text-nc-muted">Deletes every card and photo. A paid subscription is canceled in Stripe right away, without a refund.</p>
-        <label className="block text-sm">Type {user.username} to confirm<input className="field mt-1" name="confirm" autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
-        {remove.error ? <p className="text-sm text-nc-danger" role="alert">{remove.error}</p> : null}
-        <button className="btn btn-danger" disabled={removePending}>Delete</button>
-      </form>
     </div>
   );
 }

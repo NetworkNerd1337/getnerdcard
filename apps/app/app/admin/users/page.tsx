@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { and, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { LocalTime } from "@/components/local-time";
 import { adminPage } from "@/lib/admin-page";
 import { getDb } from "@/lib/db";
+import { likeTerm } from "@/lib/like";
 import { isPlanId, planCatalog, planWithOverride } from "@/lib/plan";
 import { cards, subscriptions, users } from "@/lib/schema";
 
 export const metadata = { title: "Users" };
+
+const PAGE = 20;
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string }> }) {
   if (!(await adminPage())) return null;
@@ -16,12 +20,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   if (sp.role === "admin" || sp.role === "user") filters.push(eq(users.role, sp.role));
   if (sp.status === "active" || sp.status === "disabled") filters.push(eq(users.status, sp.status));
   if (q) {
-    const term = `%${q.replace(/[%_]/g, "")}%`;
+    const term = likeTerm(q);
     filters.push(or(like(users.email, term), like(users.username, term), like(users.displayName, term)));
   }
   const where = filters.length ? and(...filters) : undefined;
   const db = await getDb();
-  const rows = await db.select().from(users).where(where).orderBy(sql`${users.createdAt} DESC`).limit(20).offset((page - 1) * 20);
+  const rows = await db.select().from(users).where(where).orderBy(desc(users.createdAt), desc(users.id)).limit(PAGE).offset((page - 1) * PAGE);
+  const [{ total }] = await db.select({ total: sql<number>`count(*)` }).from(users).where(where);
   const ids = rows.map((user) => user.id);
   const subs = ids.length ? await db.select().from(subscriptions).where(inArray(subscriptions.userId, ids)) : [];
   const counts = ids.length
@@ -55,9 +60,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </select>
         <button className="btn btn-ghost">Filter</button>
       </form>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead className="text-nc-muted"><tr><th className="py-2">Username</th><th>Email</th><th>Role</th><th>Status</th><th>Plan</th><th>Cards</th><th>Bootstrap</th></tr></thead>
+      <p className="mt-4 text-sm text-nc-muted">{Number(total)} {Number(total) === 1 ? "person" : "people"}{filters.length ? " found" : ""}, newest first</p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[52rem] text-left text-sm [&_td]:pr-4 [&_th]:pr-4">
+          <thead className="text-nc-muted"><tr><th className="py-2">Username</th><th>Email</th><th>Role</th><th>Status</th><th>Plan</th><th>Cards</th><th>Joined</th><th>Bootstrap</th></tr></thead>
           <tbody>
             {rows.length ? rows.map((user) => {
               const sub = subs.find((row) => row.userId === user.id);
@@ -70,22 +76,23 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               const count = Number(counts.find((row) => row.userId === user.id)?.n ?? 0);
               return (
               <tr key={user.id} className="border-t border-nc-line">
-                <td className="py-2"><Link className="inline-block py-1 text-nc-cyan" href={`/admin/users/${user.id}`}>{user.username}</Link></td>
+                <td className="py-2"><Link className="inline-block whitespace-nowrap py-1 text-nc-cyan" href={`/admin/users/${user.id}`}>{user.username}</Link></td>
                 <td>{user.email}</td>
                 <td>{user.role}</td>
                 <td>{user.status}</td>
                 <td>{catalog[entitled].name}{sub?.status && sub.status !== "none" ? ` · ${sub.status}` : ""}</td>
                 <td>{count}</td>
+                <td className="whitespace-nowrap"><LocalTime value={user.createdAt} /></td>
                 <td>{user.bootstrapKind || ""}</td>
               </tr>
               );
-            }) : <tr><td className="py-6 text-nc-muted" colSpan={7}>No users match.</td></tr>}
+            }) : <tr><td className="py-6 text-nc-muted" colSpan={8}>No users match.</td></tr>}
           </tbody>
         </table>
       </div>
       <div className="mt-4 flex gap-3 text-sm">
-        {page > 1 ? <Link href={pageHref(page - 1)}>Previous</Link> : null}
-        {rows.length === 20 ? <Link href={pageHref(page + 1)}>Next</Link> : null}
+        {page > 1 ? <Link className="py-1" href={pageHref(page - 1)}>Previous</Link> : null}
+        {page * PAGE < Number(total) ? <Link className="py-1" href={pageHref(page + 1)}>Next</Link> : null}
       </div>
     </div>
   );
