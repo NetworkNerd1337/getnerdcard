@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
-import { duplicateKey, swapUsername, usernameAvailable } from "@/lib/accounts";
+import { countActiveAdmins, duplicateKey, keepingAnAdmin, swapUsername, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { accentOf, VERIFY_HOURS } from "@/lib/constants";
 import { updateCustomerEmail } from "@/lib/billing";
@@ -283,16 +283,15 @@ export async function deleteAccountAction(_prev: ActionState, formData: FormData
   if (String(formData.get("confirm") || "") !== user.username) return { error: "Type your username to confirm." };
   if (!(await verifyPassword(String(formData.get("current") || ""), user.passwordHash))) return { error: "Current password is incorrect." };
   if (user.role === "admin") {
-    const { countActiveAdmins } = await import("@/lib/accounts");
     if ((await countActiveAdmins(user.id)) < 1) return { error: "Add another admin before deleting this account." };
   }
   const { cancelAllSubscriptions } = await import("@/lib/billing");
   if (!(await cancelAllSubscriptions(user.id))) {
     return { error: "We could not cancel your subscription with Stripe, so the account was not deleted. Try again in a few minutes." };
   }
+  if (!(await keepingAnAdmin(user.id, (tx) => tx.delete(users).where(eq(users.id, user.id)))).ok) return { error: "Add another admin before deleting this account." };
   const meta = await requestMeta();
   await audit({ action: "account_deleted", userId: user.id, actorId: user.id, ip: meta.ip, userAgent: meta.userAgent });
-  await (await getDb()).delete(users).where(eq(users.id, user.id));
   const { clearSessionCookie } = await import("@/lib/session");
   await clearSessionCookie();
   redirect(withNotice("/", "Account deleted"));

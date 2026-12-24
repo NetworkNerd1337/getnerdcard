@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { contentSecurityPolicy } from "@/lib/csp";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   // Sign-in returns people here, so links such as an email confirmation must keep their query.
   requestHeaders.set("x-pathname", `${request.nextUrl.pathname}${request.nextUrl.search}`);

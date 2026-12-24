@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import type { ActionState } from "@/lib/action-state";
-import { countActiveAdmins, duplicateKey, findUserById, findUserByUsername, usernameAvailable } from "@/lib/accounts";
+import { countActiveAdmins, duplicateKey, findUserById, findUserByUsername, keepingAnAdmin, usernameAvailable } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { cancelAllSubscriptions, stopPayments, updateCustomerEmail } from "@/lib/billing";
 import { personasToDelete } from "@/lib/card-policy";
@@ -23,6 +23,8 @@ import { issueToken, resetLink } from "@/lib/tokens";
 import { appUrl } from "@/lib/time";
 import { usernameMessage, validateUsernameFormat } from "@/lib/username";
 
+const LAST_ADMIN = "The directory needs at least one active admin.";
+
 const NOT_STOPPED: NoticeText = "Disabled, but Stripe did not confirm that the subscription was canceled. Press Cancel subscription to try again.";
 
 async function admin() {
@@ -38,6 +40,15 @@ function takenMessage(error: unknown): string | null {
   const key = duplicateKey(error);
   if (key === "email") return "Another account already uses that email.";
   return key === "username" ? usernameMessage("taken") : null;
+}
+
+async function sendInvite(userId: string, email: string, username: string): Promise<boolean> {
+  const raw = await issueToken({ userId, purpose: "password_reset", hours: INVITE_HOURS });
+  return trySendMail("invite", {
+    to: email,
+    subject: "Set your NerdCard password",
+    text: `An administrator set up the NerdCard account ${username} for this address. Set a password:\n\n${resetLink(raw)}\n\nThis link expires in ${INVITE_HOURS} hours.`,
+  });
 }
 
 export async function createUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -71,12 +82,7 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
   }
   const created = await findUserById(id);
   if (created) await ensureDefaultCard(created);
-  const raw = await issueToken({ userId: id, purpose: "password_reset", hours: INVITE_HOURS });
-  const invited = await trySendMail("invite", {
-    to: email,
-    subject: "Set your NerdCard password",
-    text: `An administrator created a NerdCard account for ${username.value}. Set a password:\n\n${resetLink(raw)}\n\nThis link expires in 72 hours.`,
-  });
+  const invited = await sendInvite(id, email, username.value);
   await audit({
     action: "admin_user_create",
     userId: id,
@@ -101,10 +107,6 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   if (!email) return { error: "Enter a valid email address." };
   if (!username.ok) return { error: usernameMessage(username.reason) };
   if (!isRole(role) || (status !== "active" && status !== "disabled")) return { error: "Check the form and try again." };
-  const removesAdmin = target.role === "admin" && target.status === "active" && (role !== "admin" || status !== "active");
-  if (removesAdmin && (await countActiveAdmins(target.id)) < 1) {
-    return { error: "The directory needs at least one active admin." };
-  }
   const choice = String(formData.get("plan_override") || "standard");
   if (choice !== "standard" && choice !== "pro" && choice !== "ultra") return { error: "Choose a subscription." };
   const current = await storedPlan(id);
@@ -124,7 +126,8 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
   if (extras.length && formData.get("confirm_delete") !== "yes") {
     return { error: "Confirm deleting the extra personas before saving this subscription." };
   }
-  let deleted: { id: string; name: string }[];
+  const emailChanged = email !== target.email;
+  let deleted: { id: string; name: string }[] | null;
   try {
     deleted = await saveAccountEdit(target, {
       account: { email, username: username.value, role, status, planOverride: nextOverride },
@@ -133,7 +136,7 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
         lastName: String(formData.get("last_name") || "").trim().slice(0, 80),
         displayName: String(formData.get("display_name") || "").trim().slice(0, 120),
       },
-      emailChanged: email !== target.email,
+      emailChanged,
       allowance: changing ? allowance : null,
     });
   } catch (error) {
@@ -141,10 +144,23 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     if (taken) return { error: taken };
     throw error;
   }
-  if (email !== target.email) await updateCustomerEmail(id, email);
+  if (!deleted) return { error: LAST_ADMIN };
   const meta = await requestMeta();
-  if (role !== target.role || status !== target.status || email !== target.email) {
+  if (role !== target.role || status !== target.status || emailChanged) {
     await revokeAllSessions(id);
+  }
+  let saved: NoticeText = "User saved";
+  if (emailChanged) {
+    await updateCustomerEmail(id, email);
+    // The old address may be a stranger's, after a typing mistake. It does not learn the new one.
+    await notify(target, "The email of your NerdCard account changed", ["An administrator changed the sign-in email of your account. This address does not open it anymore.", `If you did not ask for this, write to ${SUPPORT_EMAIL}.`]);
+    if (target.passwordHash) {
+      await notify({ email }, "This is now your NerdCard sign-in email", [`An administrator changed the sign-in email of the account ${username.value} to this address. Your password stays the same.`, `If you do not know this account, write to ${SUPPORT_EMAIL}.`]);
+    } else if (status === "active") {
+      saved = (await sendInvite(id, email, username.value))
+        ? "User saved. A link to set a password went to the new address."
+        : "User saved, but the email to the new address failed. Use Force password reset to send another.";
+    }
   }
   const stopped = status === "disabled" && target.status !== "disabled" ? await stopPayments(id) : true;
   await audit({
@@ -153,9 +169,9 @@ export async function updateUserAction(_prev: ActionState, formData: FormData): 
     actorId: gate.session.user.id,
     ip: meta.ip,
     userAgent: meta.userAgent,
-    metadata: { role, status, username: username.value, planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name), ...(stopped ? {} : { subscriptionStillRunning: true }) },
+    metadata: { role, status, username: username.value, ...(username.value === target.username ? {} : { previousUsername: target.username }), ...(emailChanged ? { emailChanged: true } : {}), planOverride: nextOverride ?? "standard", deletedPersonas: deleted.map((persona) => persona.name), ...(stopped ? {} : { subscriptionStillRunning: true }) },
   });
-  redirect(withNotice(`/admin/users/${id}`, stopped ? "User saved" : NOT_STOPPED));
+  redirect(withNotice(`/admin/users/${id}`, stopped ? saved : NOT_STOPPED));
 }
 
 async function loadTarget(id: string) {
@@ -173,10 +189,11 @@ export async function disableUserAction(formData: FormData): Promise<void> {
   // The button says which state it wants. Switching to the other one would undo a double click.
   const next = formData.get("status") === "active" ? "active" : "disabled";
   if (target.status === next) redirect(withNotice(`/admin/users/${id}`, "Status updated"));
-  if (target.role === "admin" && target.status === "active" && next === "disabled" && (await countActiveAdmins(target.id)) < 1) {
+  const values = { status: next, updatedAt: sql`UTC_TIMESTAMP(3)` };
+  if (next === "active") await (await getDb()).update(users).set(values).where(eq(users.id, id));
+  else if (!(await keepingAnAdmin(id, (tx) => tx.update(users).set(values).where(eq(users.id, id)))).ok) {
     redirect(withNotice(`/admin/users/${id}`, "Keep one active admin"));
   }
-  await (await getDb()).update(users).set({ status: next, updatedAt: sql`UTC_TIMESTAMP(3)` }).where(eq(users.id, id));
   if (next === "disabled") await revokeAllSessions(id);
   // The account is disabled first. Stripe being down must not keep someone in who has to be out.
   const stopped = next === "disabled" ? await stopPayments(id) : true;
@@ -282,15 +299,13 @@ export async function deleteUserAction(_prev: ActionState, formData: FormData): 
   if (!target) return { error: "User not found." };
   if (target.id === gate.session.user.id) return { error: "You can't delete your own account here." };
   if (String(formData.get("confirm") || "") !== target.username) return { error: "Type the username to confirm." };
-  if (target.role === "admin" && target.status === "active" && (await countActiveAdmins(target.id)) < 1) {
-    return { error: "The directory needs at least one active admin." };
-  }
+  if (target.role === "admin" && target.status === "active" && (await countActiveAdmins(target.id)) < 1) return { error: LAST_ADMIN };
   if (!(await cancelAllSubscriptions(id))) {
     return { error: "Stripe did not confirm that the subscription was canceled, so the user was not deleted. Try again in a few minutes." };
   }
+  if (!(await keepingAnAdmin(id, (tx) => tx.delete(users).where(eq(users.id, id)))).ok) return { error: LAST_ADMIN };
   const meta = await requestMeta();
   await audit({ action: "admin_user_delete", userId: id, actorId: gate.session.user.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { username: target.username } });
-  await (await getDb()).delete(users).where(eq(users.id, id));
   redirect(withNotice("/admin/users", "User deleted"));
 }
 

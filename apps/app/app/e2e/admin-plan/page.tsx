@@ -32,7 +32,6 @@ export default function AdminPlanPreview() {
       <AdminEditForm
         user={user}
         action={previewSave}
-        deleteAction={previewSave}
         subscription={{
           value: "ultra",
           legitimateLimit: 1,

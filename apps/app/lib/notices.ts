@@ -50,6 +50,8 @@ export const NOTICES = [
   "Upgrade to add another card",
   "User deleted",
   "User saved",
+  "User saved, but the email to the new address failed. Use Force password reset to send another.",
+  "User saved. A link to set a password went to the new address.",
 ] as const;
 
 export type NoticeText = (typeof NOTICES)[number];

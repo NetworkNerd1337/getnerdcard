@@ -63,7 +63,19 @@ export function SiteHeader() {
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           <ThemeToggle className="hidden sm:inline-flex" />
-          <button type="button" className="btn btn-primary px-3 sm:px-4" onClick={() => setLoginOpen(true)}>Login</button>
+          {/* A link, so that a tap before the scripts have loaded still leads to signing in. */}
+          <Link
+            href="/login"
+            prefetch={false}
+            className="btn btn-primary px-3 sm:px-4"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              setLoginOpen(true);
+            }}
+          >
+            Login
+          </Link>
           <button type="button" className="btn btn-ghost px-3 md:hidden" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             Menu
           </button>
