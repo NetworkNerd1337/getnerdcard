@@ -1,16 +1,11 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { AdminNav } from "@/components/admin-nav";
-import { requestMeta } from "@/lib/http";
-import { getSession } from "@/lib/session";
+import { adminPage } from "@/lib/admin-page";
 
 export const metadata = { robots: { index: false, follow: false }, title: "Admin" };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  const meta = await requestMeta();
-  if (!session) redirect(`/login?next=${encodeURIComponent(meta.path || "/admin")}`);
-  if (session.user.role !== "admin") {
+  if (!(await adminPage())) {
     return (
       <main id="content" className="mx-auto max-w-lg px-4 py-20 text-center">
         <h1 className="font-display text-3xl">403</h1>

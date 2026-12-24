@@ -2,12 +2,14 @@ import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { removeReservedAction } from "@/lib/actions/admin";
 import { AddReservedForm } from "@/components/add-reserved-form";
+import { adminPage } from "@/lib/admin-page";
 import { getDb } from "@/lib/db";
 import { reservedUsernames, users } from "@/lib/schema";
 
 export const metadata = { title: "Reserved names" };
 
 export default async function ReservedPage() {
+  if (!(await adminPage())) return null;
   const rows = await (await getDb())
     .select({ name: reservedUsernames.name, reason: reservedUsernames.reason, isSystem: reservedUsernames.isSystem, userId: reservedUsernames.userId, username: users.username })
     .from(reservedUsernames)

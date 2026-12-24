@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { findUserById } from "@/lib/accounts";
+import { adminPage } from "@/lib/admin-page";
 import {
   blockCardAction,
   clearMfaAction,
@@ -22,6 +23,7 @@ import { cardState } from "@/lib/profile";
 export const metadata = { title: "Edit user" };
 
 export default async function EditUserPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!(await adminPage())) return null;
   const user = await findUserById((await params).id);
   if (!user) notFound();
   const [plan, cards] = await Promise.all([accountPlan(user.id), listCards(user.id)]);

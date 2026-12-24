@@ -6,6 +6,8 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Security:** Every page of the admin portal checks the administrator role itself, not only their shared layout. A test covers new pages.
+- **Security:** Next.js 16.5.2 and Nodemailer 10.6.7, which fix security problems in the framework and in reading email addresses. Also mysql2 3.27.0 and newer Stripe browser packages. (#20, #21)
 - **Changed:** Disabling a user cancels their paid subscription in Stripe right away, without a refund, and voids an overdue invoice. If Stripe does not answer, the account is disabled anyway, and the admin portal shows who may still be charged.
 - **Changed:** The old name stays reserved when a username changes, so shared links and QR codes never open a stranger's card. The person can go back to it. Up to 5 names are kept for one person.
 - **Changed:** The Privacy Policy lists security records, support messages, and earlier usernames. The terms say that suspending an account ends its paid plan. Both take effect on December 23, 2026. (#39)

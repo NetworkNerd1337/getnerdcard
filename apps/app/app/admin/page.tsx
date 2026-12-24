@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { and, eq, notInArray, sql } from "drizzle-orm";
+import { adminPage } from "@/lib/admin-page";
 import { getDb } from "@/lib/db";
 import { subscriptions, users } from "@/lib/schema";
 import { getPool } from "@/lib/db";
@@ -8,6 +9,7 @@ import type { RowDataPacket } from "mysql2";
 export const metadata = { title: "Admin overview" };
 
 export default async function AdminHome() {
+  if (!(await adminPage())) return null;
   const db = (await getDb());
   const [counts] = await db.select({
     users: sql<number>`count(*)`,
