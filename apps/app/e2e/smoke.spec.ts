@@ -15,8 +15,11 @@ test("landing, login dialog, and auth redirects", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login\?next=/);
-  await page.goto("/no-such-card-zzz");
-  await expect(page.getByRole("heading", { name: /is not here/i })).toBeVisible();
+  // The dev server reloads the open page when it compiles a route for the first time, which cancels a navigation.
+  await expect(async () => {
+    await page.goto("/no-such-card-zzz");
+    await expect(page.getByRole("heading", { name: /is not here/i })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
 });
 
 test("Login leads to signing in without scripts", async ({ browser, baseURL }) => {
@@ -27,6 +30,15 @@ test("Login leads to signing in without scripts", async ({ browser, baseURL }) =
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await context.close();
+});
+
+test("the not-found page keeps the light theme", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("nc-theme", "light"));
+  await page.goto("/no-such-card-zzz");
+  await expect(page.getByRole("heading", { name: /is not here/i })).toBeVisible();
+  // The page starts light and React rebuilds it a moment later, so look again after that.
+  await page.waitForTimeout(1_500);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
 test("a public card stays dark in the light theme", async ({ page }) => {

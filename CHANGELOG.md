@@ -7,6 +7,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 ## Unreleased
 
 - **Fixed:** The admin portal says when a user does not exist, instead of talking about a card. Security no longer offers email codes when they are already on. (#57)
+- **Fixed:** The not-found page keeps the light theme. (#59)
 - **Fixed:** When an administrator changes an email address, links that were sent to the old address stop working, both addresses get a message, and someone without a password gets a new link. The audit log says that the address or the username changed. (#52)
 - **Fixed:** Two administrators can no longer remove each other in the same moment and leave none. (#51)
 - **Fixed:** User search in the admin portal finds addresses with an underscore, says how many people match, and does not offer an empty next page. (#50)
