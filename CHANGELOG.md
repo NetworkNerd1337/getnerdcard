@@ -6,6 +6,7 @@ Release notes for GitHub Releases. The heading for a release is `## X.Y.Z - YYYY
 
 ## Unreleased
 
+- **Fixed:** The deployment guide says that Hostinger installs the versions in the root lockfile, and how to check it in a build log.
 - **Fixed:** The admin portal says when a user does not exist, instead of talking about a card. Security no longer offers email codes when they are already on. (#57)
 - **Fixed:** The not-found page keeps the light theme. (#59)
 - **Fixed:** When an administrator changes an email address, links that were sent to the old address stop working, both addresses get a message, and someone without a password gets a new link. The audit log says that the address or the username changed. (#52)

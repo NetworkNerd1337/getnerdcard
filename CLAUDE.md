@@ -33,7 +33,7 @@ TEST_DATABASE_URL=mysql://root:nerdcard@127.0.0.1:3306/nerdcard_test node --impo
 
 ## Architecture
 
-**Two deployables, no shared imports.** Hostinger builds `apps/web` and `apps/app` each with only that folder present, using `npm install` without the root lockfile. Nothing may import from outside its own app. `packages/brand` is the canonical copy of the tokens and legal text; edit it there, copy it into both apps, and `version:check` catches drift.
+**Two deployables, no shared imports.** Hostinger runs `npm install` and the build inside `apps/web` and `apps/app`. npm finds the workspace root from there, so the root `package-lock.json` decides which versions go live. Do not add a lockfile to an app. Nothing may import from outside its own app. `packages/brand` is the canonical copy of the tokens and legal text; edit it there, copy it into both apps, and `version:check` catches drift.
 
 **Startup is the migration system.** `instrumentation.ts` and the first `getDb()` or `getPool()` both await `ensureStartup()` in `lib/startup-node.ts`, which takes a MySQL lock and runs migrations, reserved usernames, secrets, bootstrap accounts, and the card backfill. The deployed server has no `migrations/` folder, so a new migration needs both the `.sql` file and an identical entry in `lib/embedded-migrations.ts` (a test compares them). In production this also runs during the Hostinger build, before the new code serves traffic, so a migration must work with the old code still running. `data/username.json` reserves names: a new top-level route in `apps/app/app` must be added there, and a test checks it.
 

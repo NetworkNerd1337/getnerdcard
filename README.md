@@ -30,7 +30,7 @@ npm test
 npm run build      # next build --webpack in each app
 ```
 
-Each app can also be installed on its own, which is what Hostinger does:
+Each app can also be installed from its own folder, which is what Hostinger does. npm still uses the lockfile at the root:
 
 ```bash
 cd apps/app && npm install && npm run build && npm start
