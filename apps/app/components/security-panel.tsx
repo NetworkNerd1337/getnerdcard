@@ -73,15 +73,15 @@ export function SecurityPanel({
         <p className="text-sm text-nc-muted">
           {required ? "Email codes are required on this account." : method ? `Current method: ${method === "totp" ? "authenticator app" : "email codes"}.` : "Choose one method."}
         </p>
-        {!required ? (
+        {!required && method !== "email" ? (
           <form action={emailAction} className="grid gap-2">
             <CurrentPassword />
             {method === "totp" ? <SecondFactor /> : null}
             <button className="btn btn-ghost w-fit" disabled={emailPending}>Use email codes</button>
             {emailState.error ? <p className="text-sm text-nc-danger" role="alert">{emailState.error}</p> : null}
-            {emailState.ok ? <p className="text-sm text-nc-ok" role="status">{emailState.ok}</p> : null}
           </form>
         ) : null}
+        {emailState.ok ? <p className="text-sm text-nc-ok" role="status">{emailState.ok}</p> : null}
         {!required ? (
           <form action={startAction} className="grid gap-2">
             <CurrentPassword />
